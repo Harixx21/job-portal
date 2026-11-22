@@ -1,0 +1,46 @@
+{% extends 'dashboard_base.html' %}
+{% block title %}Candidate Profile - JobConnect{% endblock %}
+{% block dashboard_content %}
+<main class="dashboard-content">
+  <div class="panel profile-hero-panel mb-4">
+    <div class="profile-hero-layout">
+      <div class="profile-hero-copy">
+        <span class="eyebrow">Employee details</span>
+        <h1 class="mt-3">{{ profile.full_name }}</h1>
+        <p class="lead-muted">{{ profile.professional_title|default:'Add your professional title' }} - {{ profile.city|default:'Location not set' }}</p>
+        {% if missing_details %}
+          <div class="missing-detail-row">
+            {% for item in missing_details %}<span><i class="bi bi-exclamation-circle"></i>{{ item|capfirst }}</span>{% endfor %}
+          </div>
+        {% else %}
+          <div class="ready-detail-badge"><i class="bi bi-patch-check-fill"></i> Ready for matched jobs and applications</div>
+        {% endif %}
+      </div>
+      <div class="stat-card">
+        <span class="stat-icon"><i class="bi bi-person-check"></i></span>
+        <div><strong>{{ profile.completion_percentage }}%</strong><span>Profile complete</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid two mb-4">
+    <section class="panel"><div class="d-flex justify-content-between mb-3"><h2 class="h5">Skills</h2><a class="btn btn-sm btn-soft" href="{% url 'accounts:profile_item_new' 'skill' %}">Add</a></div><div class="skill-row">{% for item in profile.candidate_skills.all %}<span>{{ item.skill.name }} - {{ item.get_proficiency_level_display }}</span>{% empty %}{% for skill in profile.skill_names %}<span>{{ skill }}</span>{% empty %}<span>No skills added</span>{% endfor %}{% endfor %}</div></section>
+    <section class="panel"><div class="d-flex justify-content-between mb-3"><h2 class="h5">Projects</h2><a class="btn btn-sm btn-soft" href="{% url 'accounts:profile_item_new' 'project' %}">Add</a></div>{% for item in profile.projects.all %}<p><strong>{{ item.title }}</strong><small class="d-block text-muted">{{ item.technologies }}</small></p>{% empty %}<p class="lead-muted">No projects added.</p>{% endfor %}</section>
+    <section class="panel"><div class="d-flex justify-content-between mb-3"><h2 class="h5">Education</h2><a class="btn btn-sm btn-soft" href="{% url 'accounts:profile_item_new' 'education' %}">Add</a></div>{% for item in profile.education.all %}<p><strong>{{ item.degree }}</strong><small class="d-block text-muted">{{ item.institution_name|default:item.institution }} - {{ item.start_year }} - {{ item.end_year|default:'Present' }}</small></p>{% empty %}<p class="lead-muted">No education added.</p>{% endfor %}</section>
+    <section class="panel"><div class="d-flex justify-content-between mb-3"><h2 class="h5">Experience</h2><a class="btn btn-sm btn-soft" href="{% url 'accounts:profile_item_new' 'experience' %}">Add</a></div>{% for item in profile.experience.all %}<p><strong>{{ item.job_title|default:item.title }}</strong><small class="d-block text-muted">{{ item.company_name|default:item.company }}</small></p>{% empty %}<p class="lead-muted">No experience added.</p>{% endfor %}</section>
+    <section class="panel"><div class="d-flex justify-content-between mb-3"><h2 class="h5">Certifications</h2><a class="btn btn-sm btn-soft" href="{% url 'accounts:profile_item_new' 'certification' %}">Add</a></div>{% for item in profile.certifications.all %}<p><strong>{{ item.title|default:item.name }}</strong><small class="d-block text-muted">{{ item.organization|default:item.issuer }}</small></p>{% empty %}<p class="lead-muted">No certifications added.</p>{% endfor %}</section>
+  </div>
+
+  <div class="form-card form-profile">
+    <div class="form-section-head">
+      <div>
+        <span class="eyebrow">Match setup</span>
+        <h2>Complete your job profile</h2>
+      </div>
+      <span class="form-hint">Skills, preference and resume decide which vacancies are shown.</span>
+    </div>
+    {% if profile.resume %}<p><a href="{% url 'accounts:download_profile_resume' profile.pk %}">Download current resume</a></p>{% endif %}
+    <form method="post" enctype="multipart/form-data">{% csrf_token %}{{ form.as_p }}<button class="btn btn-primary">Save and show matched jobs</button></form>
+  </div>
+</main>
+{% endblock %}

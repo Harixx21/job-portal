@@ -1,0 +1,8 @@
+{% extends 'dashboard_base.html' %}
+{% block title %}{{ title }} · JobConnect{% endblock %}
+{% block dashboard_content %}
+<main class="dashboard-content">
+  <div class="dashboard-title"><div><h1>{{ title }}</h1><p class="lead-muted">{{ application.job.title }} · {{ application.candidate.email }}</p></div></div>
+  <div class="form-card form-mid"><form method="post">{% csrf_token %}{{ form.as_p }}<button class="btn btn-primary">Save interview</button></form></div>
+</main>
+{% endblock %}

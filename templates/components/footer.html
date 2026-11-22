@@ -1,0 +1,16 @@
+<footer class="premium-footer">
+  <div class="container footer-grid">
+    <div class="footer-brand">
+      <a class="brand" href="{% url 'home' %}">{% include 'components/brand_logo.html' with light=True %}</a>
+      <p>Production-style hiring infrastructure for ambitious teams and career-minded professionals.</p>
+      <div class="socials">
+        <a href="{% url 'dashboard:about' %}" aria-label="LinkedIn"><i class="bi bi-linkedin"></i></a>
+        <a href="{% url 'dashboard:about' %}" aria-label="Twitter"><i class="bi bi-twitter-x"></i></a>
+        <a href="{% url 'dashboard:contact' %}" aria-label="Email"><i class="bi bi-envelope"></i></a>
+      </div>
+    </div>
+    <div><h3>Product</h3><a href="{% url 'jobs:list' %}">Find Jobs</a><a href="{% url 'companies:list' %}">Companies</a><a href="{% url 'accounts:register' %}">Create Profile</a></div>
+    <div><h3>Company</h3><a href="{% url 'dashboard:about' %}">About</a><a href="{% url 'dashboard:contact' %}">Contact</a><a href="{% url 'dashboard:terms' %}">Terms</a></div>
+    <div><h3>Resources</h3><a href="{% url 'dashboard:faq' %}">FAQ</a><a href="{% url 'dashboard:privacy' %}">Privacy</a><form class="newsletter"><input type="email" placeholder="Work email"><button type="button"><i class="bi bi-arrow-right"></i></button></form></div>
+  </div>
+</footer>

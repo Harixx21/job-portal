@@ -1,0 +1,29 @@
+{% extends 'dashboard_base.html' %}
+{% block title %}Admin Dashboard - JobConnect{% endblock %}
+{% block dashboard_content %}
+<main class="dashboard-content">
+  <div class="dashboard-title">
+    <div><h1>Admin Dashboard</h1><p class="lead-muted">Platform-wide performance, approvals, applications and user activity.</p></div>
+    <a class="btn btn-soft" href="/admin/">Django admin</a>
+  </div>
+
+  <div class="dashboard-grid stats mb-4">
+    {% include 'components/stat_card.html' with value=total_users label='Total users' icon='bi-people' %}
+    {% include 'components/stat_card.html' with value=total_job_seekers label='Job seekers' icon='bi-person-workspace' %}
+    {% include 'components/stat_card.html' with value=total_recruiters label='Recruiters' icon='bi-building' %}
+    {% include 'components/stat_card.html' with value=total_companies label='Companies' icon='bi-buildings' %}
+    {% include 'components/stat_card.html' with value=active_jobs label='Active jobs' icon='bi-briefcase' %}
+    {% include 'components/stat_card.html' with value=pending_jobs label='Pending jobs' icon='bi-hourglass-split' %}
+    {% include 'components/stat_card.html' with value=total_applications label='Applications' icon='bi-send' %}
+    {% include 'components/stat_card.html' with value=total_interviews label='Interviews' icon='bi-calendar-check' %}
+    {% include 'components/stat_card.html' with value=pending_recruiter_approvals label='Recruiter approvals' icon='bi-person-exclamation' %}
+    {% include 'components/stat_card.html' with value=selected_candidates label='Selected' icon='bi-check-circle' %}
+    {% include 'components/stat_card.html' with value=rejected_candidates label='Rejected' icon='bi-x-circle' %}
+  </div>
+
+  <div class="grid two">
+    <div class="panel"><h2 class="h5">Application status distribution</h2>{% if has_application_activity %}<canvas id="statusChart"></canvas>{{ status_distribution|json_script:'statusChartData' }}{% else %}{% include 'components/empty_state.html' with title='No applications yet' message='Application status distribution will appear after the first application.' %}{% endif %}</div>
+    <div class="panel"><h2 class="h5">Monthly user registrations</h2>{% if has_user_activity %}<canvas id="usersChart" data-label="Users"></canvas>{{ monthly_users|json_script:'usersChartData' }}{% else %}{% include 'components/empty_state.html' with title='No user activity yet' message='Monthly registration trends will appear after accounts are created.' %}{% endif %}</div>
+  </div>
+</main>
+{% endblock %}

@@ -1,0 +1,20 @@
+:root {
+  --primary: #0B1F3A;
+  --primary-dark: #07162B;
+  --secondary: #0B1F3A;
+  --accent: #1677FF;
+  --background: #F5F7FA;
+  --card: #FFFFFF;
+  --border: #DDE3EA;
+  --text: #1F2937;
+  --muted-text: #64748B;
+  --success: #15803D;
+  --warning: #D97706;
+  --danger: #DC2626;
+  --info: #1677FF;
+  --shadow-sm: 0 10px 30px rgba(15, 23, 42, .06);
+  --shadow-md: 0 18px 50px rgba(15, 23, 42, .10);
+  --radius: 16px;
+  --radius-sm: 12px;
+  --ease: all .25s ease;
+}

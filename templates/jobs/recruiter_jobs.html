@@ -1,0 +1,10 @@
+{% extends 'dashboard_base.html' %}
+{% block title %}Manage Jobs · JobConnect{% endblock %}
+{% block dashboard_content %}
+<main class="dashboard-content">
+  <div class="dashboard-title"><div><h1>Posted Jobs</h1><p class="lead-muted">Track openings, deadlines, applicants and posting status.</p></div><a class="btn btn-primary" href="{% url 'jobs:create' %}"><i class="bi bi-plus-lg"></i> Post job</a></div>
+  <div class="premium-table"><table class="table table-hover"><thead><tr><th>Title</th><th>Status</th><th>Deadline</th><th>Applications</th><th>Actions</th></tr></thead><tbody>
+  {% for job in jobs %}<tr><td><strong>{{ job.title }}</strong><small class="d-block text-muted">{{ job.location }} · {{ job.get_job_type_display }} · {{ job.view_count }} views</small></td><td><span class="status-badge">{{ job.get_status_display }}</span></td><td>{{ job.application_deadline }}</td><td>{{ job.applications.count }}</td><td><div class="d-flex gap-2 flex-wrap"><a class="btn btn-sm btn-soft" href="{% url 'applications:applicants' job.pk %}">Applicants</a><a class="btn btn-sm btn-outline-primary" href="{% url 'jobs:edit' job.pk %}">Edit</a><form method="post" action="{% url 'jobs:toggle' job.pk %}">{% csrf_token %}<button class="btn btn-sm btn-outline-primary">Toggle</button></form><a class="btn btn-sm btn-outline-danger" href="{% url 'jobs:delete' job.pk %}">Delete</a></div></td></tr>{% empty %}<tr><td colspan="5">{% include 'components/empty_state.html' with title='No jobs posted' message='Create your first role to begin receiving applicants.' %}</td></tr>{% endfor %}
+  </tbody></table></div>
+</main>
+{% endblock %}

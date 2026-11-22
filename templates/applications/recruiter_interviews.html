@@ -1,0 +1,36 @@
+{% extends 'dashboard_base.html' %}
+{% block title %}Interviews - JobConnect{% endblock %}
+{% block dashboard_content %}
+<main class="dashboard-content">
+  <div class="dashboard-title"><div><h1>Interviews</h1><p class="lead-muted">Interviews scheduled for candidates applying to your jobs.</p></div></div>
+  <div class="filter-card filter-static mb-3">
+    <form class="grid three" method="get">
+      <input class="form-control" name="q" value="{{ request.GET.q }}" placeholder="Candidate or job">
+      <select class="form-select" name="status"><option value="">Any status</option>{% for value,label in statuses %}<option value="{{ value }}" {% if request.GET.status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+      <button class="btn btn-primary" type="submit">Filter</button>
+    </form>
+  </div>
+  <div class="grid two">
+    {% for interview in interviews %}
+      <article class="panel">
+        <div class="d-flex justify-content-between align-items-start gap-2">
+          <div><h2 class="h5">{{ interview.application.job.title }}</h2><p class="lead-muted mb-1">{{ interview.candidate.jobseeker_profile.full_name|default:interview.candidate.username }} · {{ interview.application.job.company.name }}</p></div>
+          <span class="status-badge">{{ interview.get_status_display }}</span>
+        </div>
+        <p class="mb-1"><strong>{{ interview.interview_date|date:'M d, Y' }}</strong> at {{ interview.interview_time|time:'g:i A' }} · {{ interview.get_interview_mode_display }}</p>
+        {% if interview.meeting_link %}<p><a href="{{ interview.meeting_link }}" target="_blank" rel="noopener">Open meeting link</a></p>{% endif %}
+        {% if interview.location %}<p class="lead-muted">{{ interview.location }}</p>{% endif %}
+        <p>{{ interview.instructions|default:'No extra instructions.' }}</p>
+        <div class="d-flex flex-wrap gap-2">
+          <a class="btn btn-sm btn-soft" href="{% url 'applications:detail' interview.application_id %}">Application</a>
+          {% if interview.status == 'scheduled' %}
+            <form method="post" action="{% url 'applications:interview_status' interview.pk 'completed' %}">{% csrf_token %}<button class="btn btn-sm btn-primary">Mark complete</button></form>
+            <form method="post" action="{% url 'applications:interview_status' interview.pk 'cancelled' %}">{% csrf_token %}<button class="btn btn-sm btn-outline-danger">Cancel</button></form>
+          {% endif %}
+        </div>
+      </article>
+    {% empty %}<div class="panel">{% include 'components/empty_state.html' with title='No interviews found' message='Scheduled interviews for your applicants will appear here.' %}</div>{% endfor %}
+  </div>
+  {% include 'components/pagination.html' %}
+</main>
+{% endblock %}

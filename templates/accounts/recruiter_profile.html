@@ -1,0 +1,5 @@
+{% extends 'dashboard_base.html' %}
+{% block title %}Recruiter Profile · JobConnect{% endblock %}
+{% block dashboard_content %}
+<main class="dashboard-content"><div class="dashboard-title"><div><h1>Recruiter Profile</h1><p class="lead-muted">Keep your contact details and designation current for candidates.</p></div><a class="btn btn-soft" href="{% url 'companies:manage' %}">Company profile</a></div><div class="form-card form-mid"><form method="post" enctype="multipart/form-data">{% csrf_token %}{{ form.as_p }}<button class="btn btn-primary">Update profile</button></form></div></main>
+{% endblock %}

@@ -1,0 +1,8 @@
+{% extends 'dashboard_base.html' %}
+{% block title %}Interviews · JobConnect{% endblock %}
+{% block dashboard_content %}
+<main class="dashboard-content">
+  <div class="dashboard-title"><div><h1>Upcoming Interviews</h1><p class="lead-muted">Meeting links, locations and recruiter instructions.</p></div></div>
+  <div class="grid">{% for interview in interviews %}<div class="panel"><div class="d-flex justify-content-between flex-wrap gap-2"><div><strong>{{ interview.application.job.title }}</strong><p class="lead-muted mb-0">{{ interview.interview_date }} at {{ interview.interview_time }} · {{ interview.get_interview_mode_display }}</p></div><span class="status-badge">{{ interview.get_status_display }}</span></div><p class="mt-3">{{ interview.instructions|default:'No extra instructions.' }}</p>{% if interview.meeting_link %}<a class="btn btn-primary" href="{{ interview.meeting_link }}">Join interview</a>{% endif %}{% if interview.location %}<p class="lead-muted mt-2">{{ interview.location }}</p>{% endif %}</div>{% empty %}{% include 'components/empty_state.html' with title='No interviews scheduled' %}{% endfor %}</div>
+</main>
+{% endblock %}

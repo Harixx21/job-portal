@@ -1,0 +1,22 @@
+{% if request.user.is_authenticated %}
+<div class="dropdown">
+  <button class="icon-btn" data-bs-toggle="dropdown" aria-label="Notifications">
+    <i class="bi bi-bell"></i>
+    {% if request.user.notifications.count %}<span class="count-dot">{{ request.user.notifications.count }}</span>{% endif %}
+  </button>
+  <div class="dropdown-menu dropdown-menu-end notification-menu">
+    <div class="dropdown-head"><strong>Notifications</strong><form method="post" action="{% url 'notifications:mark_all_read' %}">{% csrf_token %}<button class="btn btn-link p-0" type="submit">Mark all read</button></form></div>
+    {% for item in request.user.notifications.all|slice:":5" %}
+    <div class="notification-row {% if not item.is_read %}is-unread{% endif %}">
+      <span class="notification-icon"><i class="bi bi-lightning-charge"></i></span>
+      <span><strong>{{ item.title }}</strong><small>{{ item.created_at|timesince }} ago</small></span>
+      {% if item.related_url %}<a class="btn btn-link btn-sm" href="{{ item.related_url }}">Open</a>{% endif %}
+      {% if not item.is_read %}<form method="post" action="{% url 'notifications:mark_read' item.pk %}">{% csrf_token %}<button class="btn btn-link btn-sm p-0" type="submit">Mark read</button></form>{% endif %}
+    </div>
+    {% empty %}
+    <div class="notification-empty">No notifications yet.</div>
+    {% endfor %}
+    <a class="dropdown-footer-link" href="{% url 'notifications:list' %}">View all notifications</a>
+  </div>
+</div>
+{% endif %}

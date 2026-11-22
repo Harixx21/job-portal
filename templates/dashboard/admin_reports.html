@@ -1,0 +1,20 @@
+{% extends 'dashboard_base.html' %}
+{% block title %}Reports - JobConnect{% endblock %}
+{% block dashboard_content %}
+<main class="dashboard-content">
+  <div class="dashboard-title"><div><h1>Reports &amp; Analytics</h1><p class="lead-muted">Platform totals and trends calculated from current records.</p></div></div>
+  <div class="dashboard-grid stats mb-4">
+    {% include 'components/stat_card.html' with value=total_users label='Total users' icon='bi-people' %}
+    {% include 'components/stat_card.html' with value=total_companies label='Companies' icon='bi-buildings' %}
+    {% include 'components/stat_card.html' with value=total_jobs label='Jobs' icon='bi-briefcase' %}
+    {% include 'components/stat_card.html' with value=active_jobs label='Approved active jobs' icon='bi-check-circle' %}
+    {% include 'components/stat_card.html' with value=total_applications label='Applications' icon='bi-send' %}
+    {% include 'components/stat_card.html' with value=total_interviews label='Interviews' icon='bi-calendar-check' %}
+  </div>
+  <div class="grid two">
+    <section class="panel"><h2 class="h5">Applications by status</h2><canvas id="statusChart"></canvas>{{ application_status_chart|json_script:'statusChartData' }}</section>
+    <section class="panel"><h2 class="h5">Applications by month</h2><canvas id="usersChart" data-label="Applications"></canvas>{{ monthly_applications|json_script:'usersChartData' }}</section>
+  </div>
+  <section class="panel mt-4"><h2 class="h5">User registrations by month</h2><canvas id="registrationsChart"></canvas>{{ monthly_users|json_script:'registrationsChartData' }}</section>
+</main>
+{% endblock %}

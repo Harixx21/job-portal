@@ -1,0 +1,37 @@
+<aside class="app-sidebar" id="dashboard-sidebar" data-sidebar aria-label="Dashboard navigation">
+  <a class="brand sidebar-brand" href="{% url 'home' %}" aria-label="JobConnect home" title="JobConnect">
+    <span class="sidebar-brand-logo-frame">{% include 'components/brand_logo.html' with light=True logo_class='sidebar-brand-logo' %}</span>
+  </a>
+  <nav class="sidebar-nav" aria-label="Primary navigation">
+    {% if request.user.is_employee and not request.user.is_superuser %}
+      <a {% if request.resolver_match.view_name == 'employee:dashboard' %}class="active"{% endif %} href="{% url 'employee:dashboard' %}" aria-label="Dashboard" title="Dashboard"><i class="bi bi-grid-1x2"></i><span class="sidebar-label">Dashboard</span></a>
+      <a {% if request.resolver_match.view_name == 'employee:profile' or request.resolver_match.view_name == 'employee:profile_edit' %}class="active"{% endif %} href="{% url 'employee:profile' %}" aria-label="My Profile" title="My Profile"><i class="bi bi-person-badge"></i><span class="sidebar-label">My Profile</span></a>
+      <a {% if request.resolver_match.view_name == 'employee:jobs' %}class="active"{% endif %} href="{% url 'employee:jobs' %}" aria-label="Find Jobs" title="Find Jobs"><i class="bi bi-search"></i><span class="sidebar-label">Find Jobs</span></a>
+      <a {% if request.resolver_match.view_name == 'employee:saved_jobs' %}class="active"{% endif %} href="{% url 'employee:saved_jobs' %}" aria-label="Saved Jobs" title="Saved Jobs"><i class="bi bi-bookmark"></i><span class="sidebar-label">Saved Jobs</span></a>
+      <a {% if request.resolver_match.view_name == 'employee:applications' %}class="active"{% endif %} href="{% url 'employee:applications' %}" aria-label="Applications" title="Applications"><i class="bi bi-kanban"></i><span class="sidebar-label">Applications</span></a>
+      <a {% if request.resolver_match.view_name == 'employee:interviews' %}class="active"{% endif %} href="{% url 'employee:interviews' %}" aria-label="Interviews" title="Interviews"><i class="bi bi-calendar-check"></i><span class="sidebar-label">Interviews</span></a>
+    {% elif request.user.is_hr %}
+      <a {% if request.resolver_match.view_name == 'hr:dashboard' %}class="active"{% endif %} href="{% url 'hr:dashboard' %}" aria-label="Dashboard" title="Dashboard"><i class="bi bi-grid-1x2"></i><span class="sidebar-label">Dashboard</span></a>
+      <a {% if request.resolver_match.view_name == 'hr:company' %}class="active"{% endif %} href="{% url 'hr:company' %}" aria-label="Company Profile" title="Company Profile"><i class="bi bi-building"></i><span class="sidebar-label">Company Profile</span></a>
+      <a {% if request.resolver_match.view_name == 'hr:jobs_create' %}class="active"{% endif %} href="{% url 'hr:jobs_create' %}" aria-label="Post Job" title="Post Job"><i class="bi bi-plus-square"></i><span class="sidebar-label">Post Job</span></a>
+      <a {% if request.resolver_match.view_name == 'hr:jobs' %}class="active"{% endif %} href="{% url 'hr:jobs' %}" aria-label="Manage Jobs" title="Manage Jobs"><i class="bi bi-briefcase"></i><span class="sidebar-label">Manage Jobs</span></a>
+      <a {% if request.resolver_match.view_name == 'hr:applicants' %}class="active"{% endif %} href="{% url 'hr:applicants' %}" aria-label="Applicants" title="Applicants"><i class="bi bi-people"></i><span class="sidebar-label">Applicants</span></a>
+      <a {% if request.resolver_match.view_name == 'hr:interviews' %}class="active"{% endif %} href="{% url 'hr:interviews' %}" aria-label="Interviews" title="Interviews"><i class="bi bi-calendar-check"></i><span class="sidebar-label">Interviews</span></a>
+    {% else %}
+      <a {% if request.resolver_match.view_name == 'portal_admin:dashboard' %}class="active"{% endif %} href="{% url 'portal_admin:dashboard' %}" aria-label="Dashboard" title="Dashboard"><i class="bi bi-grid-1x2"></i><span class="sidebar-label">Dashboard</span></a>
+      <a {% if request.resolver_match.view_name == 'portal_admin:employees' %}class="active"{% endif %} href="{% url 'portal_admin:employees' %}" aria-label="Employees" title="Employees"><i class="bi bi-person-workspace"></i><span class="sidebar-label">Employees</span></a>
+      <a {% if request.resolver_match.view_name == 'portal_admin:hr_users' %}class="active"{% endif %} href="{% url 'portal_admin:hr_users' %}" aria-label="HR Users" title="HR Users"><i class="bi bi-building"></i><span class="sidebar-label">HR Users</span></a>
+      <a {% if request.resolver_match.view_name == 'portal_admin:hr_approvals' %}class="active"{% endif %} href="{% url 'portal_admin:hr_approvals' %}" aria-label="HR Approvals" title="HR Approvals"><i class="bi bi-person-check"></i><span class="sidebar-label">HR Approvals</span></a>
+      <a {% if request.resolver_match.view_name == 'portal_admin:companies' %}class="active"{% endif %} href="{% url 'portal_admin:companies' %}" aria-label="Companies" title="Companies"><i class="bi bi-buildings"></i><span class="sidebar-label">Companies</span></a>
+      <a {% if request.resolver_match.view_name == 'portal_admin:jobs' %}class="active"{% endif %} href="{% url 'portal_admin:jobs' %}" aria-label="Jobs" title="Jobs"><i class="bi bi-briefcase"></i><span class="sidebar-label">Jobs</span></a>
+      <a {% if request.resolver_match.view_name == 'portal_admin:applications' %}class="active"{% endif %} href="{% url 'portal_admin:applications' %}" aria-label="Applications" title="Applications"><i class="bi bi-kanban"></i><span class="sidebar-label">Applications</span></a>
+      <a {% if request.resolver_match.view_name == 'portal_admin:interviews' %}class="active"{% endif %} href="{% url 'portal_admin:interviews' %}" aria-label="Interviews" title="Interviews"><i class="bi bi-calendar-check"></i><span class="sidebar-label">Interviews</span></a>
+      <a {% if request.resolver_match.view_name == 'portal_admin:reports' %}class="active"{% endif %} href="{% url 'portal_admin:reports' %}" aria-label="Reports" title="Reports"><i class="bi bi-bar-chart"></i><span class="sidebar-label">Reports</span></a>
+      <a {% if request.resolver_match.namespace == 'admin' %}class="active"{% endif %} href="/admin/" aria-label="Django Admin" title="Django Admin"><i class="bi bi-shield-check"></i><span class="sidebar-label">Django Admin</span></a>
+    {% endif %}
+    <a {% if request.resolver_match.view_name == 'notifications:conversations' %}class="active"{% endif %} href="{% url 'notifications:conversations' %}" aria-label="Messages" title="Messages"><i class="bi bi-chat-dots"></i><span class="sidebar-label">Messages</span></a>
+    <a {% if request.resolver_match.view_name == 'notifications:list' or request.resolver_match.view_name == 'employee:notifications' %}class="active"{% endif %} href="{% url 'notifications:list' %}" aria-label="Notifications" title="Notifications"><i class="bi bi-bell"></i><span class="sidebar-label">Notifications</span></a>
+    <a {% if request.resolver_match.view_name == 'accounts:password_change' %}class="active"{% endif %} href="{% url 'accounts:password_change' %}" aria-label="Settings" title="Settings"><i class="bi bi-gear"></i><span class="sidebar-label">Settings</span></a>
+  </nav>
+  <form method="post" action="{% url 'accounts:logout' %}" class="sidebar-logout">{% csrf_token %}<button type="submit" aria-label="Logout" title="Logout"><i class="bi bi-box-arrow-left"></i><span class="sidebar-label">Logout</span></button></form>
+</aside>

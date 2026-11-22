@@ -1,0 +1,24 @@
+<nav class="site-navbar" data-navbar>
+  <div class="container nav-shell">
+    <a class="brand" href="{% url 'home' %}">
+      {% include 'components/brand_logo.html' %}
+    </a>
+    <button class="nav-toggle" type="button" data-bs-toggle="collapse" data-bs-target="#publicNav" aria-label="Open menu"><i class="bi bi-list"></i></button>
+    <div id="publicNav" class="collapse navbar-collapse nav-links">
+      <a href="{% url 'jobs:list' %}">Jobs</a>
+      <a href="{% url 'companies:list' %}">Companies</a>
+      <a href="{% url 'dashboard:faq' %}">Career Resources</a>
+      <a href="{% url 'dashboard:about' %}">About</a>
+      <div class="nav-actions">
+        {% if request.user.is_authenticated %}
+          {% include 'components/notification_dropdown.html' %}
+          <a class="btn btn-soft" href="{% url 'dashboard:home' %}">Dashboard</a>
+        {% else %}
+          <a class="btn btn-ghost" href="{% url 'accounts:login' %}">Login</a>
+          <a class="btn btn-soft" href="{% url 'accounts:register_employee' %}">Employee Register</a>
+          <a class="btn btn-primary" href="{% url 'accounts:register_hr' %}">HR Register</a>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</nav>

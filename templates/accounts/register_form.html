@@ -1,0 +1,8 @@
+{% extends 'base.html' %}
+{% block title %}{{ title }} · JobConnect{% endblock %}
+{% block shell %}
+<main class="auth-shell">
+  <section class="auth-story"><a class="brand text-white" href="{% url 'home' %}">{% include 'components/brand_logo.html' with light=True logo_class='auth-logo' %}</a><div><span class="eyebrow">Guided onboarding</span><h1>{{ title }}</h1><p>Your account is the first step. Complete your profile after registration to unlock the full dashboard.</p></div><p>Profile quality improves matching and recruiter confidence.</p></section>
+  <section class="auth-card"><div class="form-card"><h1>{{ title }}</h1><div class="step-indicator"><span></span><span></span><span></span><span></span></div><form method="post" data-step-form>{% csrf_token %}{{ form.as_p }}<button class="btn btn-primary w-100">Create account</button></form></div></section>
+</main>
+{% endblock %}

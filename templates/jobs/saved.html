@@ -1,0 +1,3 @@
+{% extends 'dashboard_base.html' %}
+{% block title %}Saved Jobs · JobConnect{% endblock %}
+{% block dashboard_content %}<main class="dashboard-content"><div class="dashboard-title"><div><h1>Saved Jobs</h1><p class="lead-muted">Roles you bookmarked for later review.</p></div><a class="btn btn-soft" href="{% url 'jobs:list' %}">Explore more</a></div><div class="grid three">{% for item in saved_jobs %}{% with job=item.job %}{% include 'components/job_card.html' %}{% endwith %}{% empty %}{% include 'components/empty_state.html' with title='No saved jobs yet' %}{% endfor %}</div></main>{% endblock %}

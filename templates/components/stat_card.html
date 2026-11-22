@@ -1,0 +1,4 @@
+<div class="stat-card {% if tone %}stat-{{ tone }}{% endif %}">
+  <span class="stat-icon"><i class="bi {{ icon|default:'bi-graph-up-arrow' }}"></i></span>
+  <div><strong>{{ value }}</strong><span>{{ label }}</span></div>
+</div>

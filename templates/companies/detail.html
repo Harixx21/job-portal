@@ -1,0 +1,14 @@
+{% extends 'public_base.html' %}
+{% block title %}{{ company.name }} · JobConnect{% endblock %}
+{% block content %}
+<header class="page-header"><div class="container"><div class="panel">
+  <div class="d-flex gap-3 align-items-center flex-wrap">
+    <div class="company-avatar lg">{% if company.logo %}<img src="{{ company.logo.url }}" alt="{{ company.name }}">{% else %}<span>{{ company.name|first }}</span>{% endif %}</div>
+    <div><h1>{{ company.name }} <i class="bi bi-patch-check-fill verified-icon"></i></h1><p class="lead-muted mb-0">{{ company.industry_type }} · {{ company.company_size }} · {{ company.city }}, {{ company.country }}</p></div>
+  </div>
+</div></div></header>
+<section class="section"><div class="container"><div class="grid layout-company">
+  <article class="panel"><h2 class="h4">About company</h2><p>{{ company.description|linebreaks }}</p><h2 class="h4 mt-4">Open jobs</h2><div class="grid two">{% for job in active_jobs %}{% include 'components/job_card.html' %}{% empty %}{% include 'components/empty_state.html' with title='No open jobs' %}{% endfor %}</div></article>
+  <aside class="filter-card"><h3 class="h5">Company details</h3><p><strong>Website</strong><br>{% if company.website %}<a href="{{ company.website }}">{{ company.website }}</a>{% else %}Not listed{% endif %}</p><p><strong>Address</strong><br>{{ company.address|default:'Not listed' }}</p><p><strong>Approved</strong><br><span class="status-badge">{{ company.is_approved|yesno:'Verified,Pending' }}</span></p></aside>
+</div></div></section>
+{% endblock %}

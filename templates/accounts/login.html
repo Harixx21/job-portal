@@ -1,0 +1,99 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}Sign In - JobConnect{% endblock %}
+{% block shell %}
+<main class="login-page">
+  <section class="login-showcase" aria-label="JobConnect overview">
+    <div class="showcase-inner">
+      <a class="showcase-brand" href="{% url 'home' %}" aria-label="JobConnect home">{% include 'components/brand_logo.html' with light=True logo_class='showcase-logo' %}</a>
+      <div class="showcase-grid">
+        <div class="showcase-copy">
+          <span class="showcase-kicker">JobConnect Access</span>
+          <h1>Professional hiring portal for every role.</h1>
+          <p>Login as Employee, HR or Admin and continue with applications, job posts, approvals and recruitment stats.</p>
+        </div>
+        <div class="showcase-board" aria-hidden="true">
+          <div class="board-topbar">
+            <span></span><span></span><span></span>
+            <strong>Recruitment pulse</strong>
+          </div>
+          <div class="board-pipeline">
+            <div class="pipeline-track"></div>
+            <span class="pipeline-node node-one"><i class="bi bi-person-plus"></i></span>
+            <span class="pipeline-node node-two"><i class="bi bi-file-earmark-check"></i></span>
+            <span class="pipeline-node node-three"><i class="bi bi-calendar2-check"></i></span>
+            <span class="pipeline-node node-four"><i class="bi bi-trophy"></i></span>
+          </div>
+          <div class="board-metrics">
+            <span><strong>24</strong><small>Applications</small></span>
+            <span><strong>8</strong><small>Interviews</small></span>
+            <span><strong>12</strong><small>Open roles</small></span>
+          </div>
+          <div class="board-feed">
+            <span><i class="bi bi-check2-circle"></i> Candidate matched to UI Developer</span>
+            <span><i class="bi bi-lightning-charge"></i> HR posted a new urgent role</span>
+            <span><i class="bi bi-shield-check"></i> Admin approved pending job</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="login-form-panel">
+    {% include 'components/alert_messages.html' %}
+    <div class="login-card">
+      <a class="login-brand" href="{% url 'home' %}">{% include 'components/brand_logo.html' with logo_class='auth-logo' %}</a>
+      <header>
+        <span class="form-step">Sign in</span>
+        <h1>Welcome back</h1>
+        <p>Select account type and continue to your dashboard.</p>
+      </header>
+      <form method="post" data-login-form>
+        {% csrf_token %}
+        {% if form.non_field_errors %}
+          <div class="login-error">{{ form.non_field_errors }}</div>
+        {% endif %}
+        <div class="role-tabs role-cards" role="tablist" aria-label="Login role">
+          {% for radio in form.selected_role %}
+            <label class="role-tab">
+              {{ radio.tag }}
+              <i class="bi {% if radio.choice_label == 'Employee' %}bi-person-workspace{% elif radio.choice_label == 'HR' %}bi-building-check{% else %}bi-shield-lock{% endif %}"></i>
+              <span>{{ radio.choice_label }}</span>
+            </label>
+          {% endfor %}
+        </div>
+        <div class="field-group">
+          {{ form.login_identifier.label_tag }}
+          {{ form.login_identifier }}
+          {{ form.login_identifier.errors }}
+        </div>
+        <div class="field-group">
+          <div class="password-label-row">
+            {{ form.password.label_tag }}
+            <a href="{% url 'accounts:password_reset' %}">Forgot Password?</a>
+          </div>
+          <div class="password-field">
+            {{ form.password }}
+            <button type="button" data-password-toggle aria-label="Show password"><i class="bi bi-eye"></i></button>
+          </div>
+          {{ form.password.errors }}
+        </div>
+        <div class="login-options">
+          <label class="remember-option">{{ form.remember_me }} <span>Remember me</span></label>
+        </div>
+        <button class="btn btn-primary login-submit" type="submit"><i class="bi bi-box-arrow-in-right"></i> Login to dashboard</button>
+      </form>
+      <div class="login-register-links">
+        <a href="{% url 'accounts:register_employee' %}">Create Employee Account</a>
+        <a href="{% url 'accounts:register_hr' %}">Register as HR</a>
+      </div>
+      <p class="login-footer-note">JobConnect &copy; 2026 - All rights reserved</p>
+    </div>
+  </section>
+</main>
+{% endblock %}
+{% block scripts %}
+  {{ block.super }}
+  <script src="{% static 'js/password-toggle.js' %}"></script>
+  <script src="{% static 'js/login.js' %}"></script>
+{% endblock %}

@@ -1,0 +1,42 @@
+{% extends 'dashboard_base.html' %}
+{% block title %}Manage Users - JobConnect{% endblock %}
+{% block dashboard_content %}
+<main class="dashboard-content">
+  <div class="dashboard-title">
+    <div>
+      <h1>{{ title|default:'Users' }}</h1>
+      <p class="lead-muted">Activate users and verify HR accounts using their HR ID.</p>
+    </div>
+  </div>
+  <form class="filter-card filter-static mb-3" method="get"><div class="d-flex gap-2"><input class="form-control" type="search" name="q" value="{{ request.GET.q }}" placeholder="Search users"><button class="btn btn-primary" type="submit">Search</button></div></form>
+  <div class="premium-table">
+    <table class="table">
+      <thead>
+        <tr><th>User</th><th>Role</th><th>Status</th><th>HR ID</th><th>HR Verification</th><th>Actions</th></tr>
+      </thead>
+      <tbody>
+        {% for user in users %}
+        <tr>
+          <td><strong>{{ user.email }}</strong><small class="d-block text-muted">{{ user.username }}</small></td>
+          <td>{{ user.get_role_display }}</td>
+          <td><span class="status-badge">{{ user.is_active|yesno:'Active,Inactive' }}</span></td>
+          <td>{% if user.is_hr %}{{ user.recruiter_profile.hr_identifier|default:'Not generated' }}{% else %}-{% endif %}</td>
+          <td>{% if user.is_hr %}{{ user.is_recruiter_verified|yesno:'Verified,Pending' }}{% else %}-{% endif %}</td>
+          <td>
+            <div class="d-flex gap-2 flex-wrap">
+              <form method="post" action="{% url 'dashboard:toggle_user_active' user.pk %}">{% csrf_token %}<button class="btn btn-sm btn-soft">Toggle active</button></form>
+              {% if user.is_hr and not user.is_recruiter_verified %}
+              <form method="post" action="{% url 'dashboard:verify_recruiter' user.pk %}">{% csrf_token %}<button class="btn btn-sm btn-primary">Verify HR</button></form>
+              {% endif %}
+            </div>
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="6">{% include 'components/empty_state.html' with title='No users' %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% include 'components/pagination.html' %}
+</main>
+{% endblock %}

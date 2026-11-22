@@ -1,0 +1,7 @@
+<article class="company-card">
+  <div class="company-avatar lg">{% if company.logo %}<img src="{{ company.logo.url }}" alt="{{ company.name }}">{% else %}<span>{{ company.name|first }}</span>{% endif %}</div>
+  <h3>{{ company.name }} <i class="bi bi-patch-check-fill verified-icon"></i></h3>
+  <p>{{ company.industry_type|default:'Recruiting' }} · {{ company.city }}</p>
+  <span class="soft-pill">{{ company.jobs.count }} active jobs</span>
+  <a class="btn btn-soft btn-sm" href="{{ company.get_absolute_url }}">View company</a>
+</article>

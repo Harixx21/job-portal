@@ -1,0 +1,5 @@
+{% extends 'dashboard_base.html' %}
+{% block title %}Contact Messages · JobConnect{% endblock %}
+{% block dashboard_content %}
+<main class="dashboard-content"><div class="dashboard-title"><div><h1>Contact Messages</h1><p class="lead-muted">Support and visitor enquiries.</p></div></div><div class="premium-table"><table class="table"><thead><tr><th>Sender</th><th>Subject</th><th>Status</th><th>Date</th></tr></thead><tbody>{% for item in contact_messages %}<tr><td><strong>{{ item.name }}</strong><small class="d-block text-muted">{{ item.email }}</small></td><td>{{ item.subject }}</td><td><span class="status-badge">{{ item.is_resolved|yesno:'Resolved,Open' }}</span></td><td>{{ item.created_at|date:"M d, Y" }}</td></tr>{% empty %}<tr><td colspan="4">{% include 'components/empty_state.html' with title='No contact messages' %}</td></tr>{% endfor %}</tbody></table></div></main>
+{% endblock %}

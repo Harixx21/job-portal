@@ -1,0 +1,127 @@
+{% extends 'public_base.html' %}
+{% block title %}JobConnect · Production Job Portal{% endblock %}
+{% block content %}
+<section class="hero-premium">
+  <div class="container hero-grid">
+    <div class="hero-copy">
+      <span class="eyebrow"><i class="bi bi-lightning-charge-fill"></i>The smarter way to find your next opportunity</span>
+      <h1>Find work that fits your skills, goals and future.</h1>
+      <p>JobConnect helps ambitious professionals discover trusted companies, track applications, and move through hiring with clarity.</p>
+      <form class="hero-search" action="{% url 'jobs:list' %}">
+        <input name="q" class="form-control" placeholder="Job title, keyword or skill">
+        <input name="location" class="form-control" placeholder="City, country or remote">
+        <button class="btn btn-primary"><i class="bi bi-search me-1"></i>Search</button>
+      </form>
+      <div class="popular-tags">
+        <span>Popular:</span>
+        <a href="{% url 'jobs:list' %}?skills=Python">Python</a>
+        <a href="{% url 'jobs:list' %}?work_mode=remote">Remote</a>
+        <a href="{% url 'jobs:list' %}?q=Designer">Designer</a>
+      </div>
+      <div class="trust-row">
+        <span><i class="bi bi-patch-check-fill text-success"></i>Verified recruiters</span>
+        <span><i class="bi bi-shield-check text-primary"></i>Secure applications</span>
+        <span><i class="bi bi-graph-up-arrow text-info"></i>Smart recommendations</span>
+      </div>
+    </div>
+    <div class="hero-visual">
+      <div class="visual-dashboard">
+        <div class="visual-header"><strong>Hiring Pipeline</strong><span class="soft-pill">Live</span></div>
+        <div class="pipeline">
+          <div class="pipeline-step">Applied<span></span></div>
+          <div class="pipeline-step">Review<span></span></div>
+          <div class="pipeline-step">Shortlist<span></span></div>
+          <div class="pipeline-step">Interview<span></span></div>
+          <div class="pipeline-step">Selected<span></span></div>
+        </div>
+      </div>
+      <div class="floating-card one"><strong>Senior Django Developer</strong><p class="mb-1 text-muted">92% profile match</p><span class="soft-pill">Remote</span></div>
+      <div class="floating-card two"><strong>Candidate Profile</strong><p class="mb-0 text-muted">Skills verified · Resume ready</p></div>
+      <div class="floating-card three"><strong>{{ stats.jobs }}</strong><p class="mb-0 text-muted">active roles</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="section-tight">
+  <div class="container">
+    <div class="logo-strip">
+      <div class="logo-chip">ApexWorks</div><div class="logo-chip">Northstar</div><div class="logo-chip">CloudNova</div><div class="logo-chip">FinEdge</div><div class="logo-chip">Medialab</div>
+    </div>
+  </div>
+</section>
+
+<section class="section section-muted">
+  <div class="container">
+    <div class="section-heading"><h2>Explore jobs by category</h2><p>Browse focused opportunities across the fields where growing teams are hiring right now.</p></div>
+    <div class="grid four">
+      <div class="category-card"><i class="bi bi-code-slash"></i><h3>Technology</h3><p>{{ stats.jobs }} open jobs</p></div>
+      <div class="category-card"><i class="bi bi-bezier2"></i><h3>Design</h3><p>Creative roles</p></div>
+      <div class="category-card"><i class="bi bi-megaphone"></i><h3>Marketing</h3><p>Growth roles</p></div>
+      <div class="category-card"><i class="bi bi-cash-coin"></i><h3>Finance</h3><p>Analyst roles</p></div>
+      <div class="category-card"><i class="bi bi-people"></i><h3>Sales</h3><p>Revenue roles</p></div>
+      <div class="category-card"><i class="bi bi-heart-pulse"></i><h3>Healthcare</h3><p>Care teams</p></div>
+      <div class="category-card"><i class="bi bi-mortarboard"></i><h3>Education</h3><p>Learning roles</p></div>
+      <div class="category-card"><i class="bi bi-cpu"></i><h3>Engineering</h3><p>Build teams</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container">
+    <div class="d-flex justify-content-between align-items-end mb-4 flex-wrap gap-3">
+      <div class="section-heading mb-0"><h2>Featured jobs</h2><p>Premium opportunities from verified companies.</p></div>
+      <a class="btn btn-soft" href="{% url 'jobs:list' %}">View all jobs</a>
+    </div>
+    <div class="grid three">{% for job in featured_jobs %}{% include 'components/job_card.html' %}{% empty %}{% include 'components/empty_state.html' with title='No featured jobs yet' message='Approved active jobs will appear here.' %}{% endfor %}</div>
+  </div>
+</section>
+
+<section class="section section-muted">
+  <div class="container">
+    <div class="section-heading"><h2>How it works</h2><p>A clear hiring journey from profile to offer.</p></div>
+    <div class="grid three">
+      <div class="how-card"><span>1</span><h3 class="h5 mt-3">Create your profile</h3><p class="lead-muted">Showcase skills, experience, resume and preferred work style.</p></div>
+      <div class="how-card"><span>2</span><h3 class="h5 mt-3">Discover matching jobs</h3><p class="lead-muted">Use filters and recommendations to focus on relevant roles.</p></div>
+      <div class="how-card"><span>3</span><h3 class="h5 mt-3">Apply and get hired</h3><p class="lead-muted">Track status updates, interviews and recruiter messages.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container">
+    <div class="section-heading"><h2>Top companies</h2><p>Explore verified employers and their open roles.</p></div>
+    <div class="grid three">{% for company in companies %}{% include 'components/company_card.html' %}{% empty %}{% include 'components/empty_state.html' with title='No companies yet' message='Approved companies will appear here.' %}{% endfor %}</div>
+  </div>
+</section>
+
+<section class="section-tight">
+  <div class="container">
+    <div class="grid four">
+      {% include 'components/stat_card.html' with value=stats.jobs label='Active jobs' icon='bi-briefcase' %}
+      {% include 'components/stat_card.html' with value=stats.companies label='Verified companies' icon='bi-building-check' %}
+      {% include 'components/stat_card.html' with value=stats.candidates label='Hired candidates' icon='bi-person-check' %}
+      {% include 'components/stat_card.html' with value=stats.recruiters label='Recruiters' icon='bi-shield-check' %}
+    </div>
+  </div>
+</section>
+
+<section class="section section-muted">
+  <div class="container">
+    <div class="section-heading"><h2>Trusted by candidates</h2></div>
+    <div class="grid three">
+      <div class="testimonial-card"><div class="stars">★★★★★</div><p>“JobConnect made my application process feel organized and professional.”</p><strong>Priya Menon</strong><small class="d-block text-muted">Product Designer · CloudNova</small></div>
+      <div class="testimonial-card"><div class="stars">★★★★★</div><p>“The dashboard gave me a clear view of every role and recruiter update.”</p><strong>Harish Kumar</strong><small class="d-block text-muted">Django Developer · ApexWorks</small></div>
+      <div class="testimonial-card"><div class="stars">★★★★★</div><p>“Clean profiles and messaging helped us shortlist faster.”</p><strong>Anika Rao</strong><small class="d-block text-muted">Talent Lead · FinEdge</small></div>
+    </div>
+  </div>
+</section>
+
+<section class="section-tight">
+  <div class="container">
+    <div class="cta-premium d-flex justify-content-between align-items-center flex-wrap gap-3">
+      <div><h2>Your next career move starts here.</h2><p class="mb-0">Create a profile or explore verified jobs today.</p></div>
+      <div class="d-flex gap-2 flex-wrap"><a class="btn btn-light" href="{% url 'accounts:register' %}">Create profile</a><a class="btn btn-soft" href="{% url 'jobs:list' %}">Explore jobs</a></div>
+    </div>
+  </div>
+</section>
+{% endblock %}

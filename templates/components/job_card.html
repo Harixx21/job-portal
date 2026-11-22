@@ -1,0 +1,11 @@
+<article class="premium-job-card">
+  <div class="job-card-head">
+    <div class="company-avatar">{% if job.company.logo %}<img src="{{ job.company.logo.url }}" alt="{{ job.company.name }}">{% else %}<span>{{ job.company.name|first }}</span>{% endif %}</div>
+    <a class="icon-btn icon-muted" href="{{ job.get_absolute_url }}" aria-label="View job"><i class="bi bi-arrow-up-right"></i></a>
+  </div>
+  <a class="job-title" href="{{ job.get_absolute_url }}">{{ job.title }}</a>
+  <p class="job-company">{{ job.company.name }} <span class="verified"><i class="bi bi-patch-check-fill"></i> Verified</span></p>
+  <div class="job-meta"><span><i class="bi bi-geo-alt"></i>{{ job.location }}</span><span><i class="bi bi-briefcase"></i>{{ job.get_job_type_display }}</span><span><i class="bi bi-currency-dollar"></i>{{ job.min_salary }} - {{ job.max_salary }}</span></div>
+  <div class="skill-row">{% for skill in job.required_skills.all|slice:":3" %}<span>{{ skill.name }}</span>{% empty %}<span>General</span>{% endfor %}</div>
+  <div class="job-card-actions"><small>{{ job.created_at|timesince }} ago</small><a class="btn btn-primary btn-sm" href="{{ job.get_absolute_url }}">Apply</a></div>
+</article>

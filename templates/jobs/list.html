@@ -1,0 +1,28 @@
+{% extends 'public_base.html' %}
+{% block title %}Jobs · JobConnect{% endblock %}
+{% block content %}
+<header class="page-header"><div class="container"><span class="eyebrow">Premium job search</span><h1>Discover roles built for your next move.</h1><p class="lead-muted">Filter verified opportunities by skills, location, salary, experience and work mode.</p></div></header>
+<section class="section">
+  <div class="container">
+    <button class="btn btn-soft d-lg-none mb-3" data-filter-toggle><i class="bi bi-sliders me-1"></i>Filters</button>
+    <div class="grid layout-sidebar">
+      <aside class="filter-card" data-filter-panel>
+        <h2 class="h5 mb-3">Refine search</h2>
+        <form method="get">{{ form.as_p }}<button class="btn btn-primary"><i class="bi bi-funnel me-1"></i>Apply filters</button></form>
+      </aside>
+      <div>
+        <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+          <div><strong>{{ jobs.paginator.count }}</strong> matching roles</div>
+          <div class="d-flex gap-2" role="group" aria-label="Job display mode">
+            <button class="icon-btn" type="button" data-job-view="grid" aria-label="Grid view" aria-pressed="true"><i class="bi bi-grid"></i></button>
+            <button class="icon-btn" type="button" data-job-view="list" aria-label="List view" aria-pressed="false"><i class="bi bi-list"></i></button>
+          </div>
+        </div>
+        {% if active_filters %}<div class="skill-row mb-3">{% for key,value in active_filters %}<span>{{ key }}: {{ value }}</span>{% endfor %}<a class="soft-pill" href="{% url 'jobs:list' %}">Clear filters</a></div>{% endif %}
+        <div class="grid two" data-job-results>{% for job in jobs %}{% include 'components/job_card.html' %}{% empty %}{% include 'components/empty_state.html' with title='No jobs found' message='Try adjusting your filters or searching a broader keyword.' %}{% endfor %}</div>
+        {% include 'components/pagination.html' with page_obj=jobs %}
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}

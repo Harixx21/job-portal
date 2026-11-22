@@ -1,0 +1,55 @@
+{% extends 'dashboard_base.html' %}
+{% block title %}Application Detail - JobConnect{% endblock %}
+{% block dashboard_content %}
+<main class="dashboard-content">
+  <div class="dashboard-title">
+    <div>
+      <h1>{{ application.candidate.jobseeker_profile.full_name }}</h1>
+      <p class="lead-muted">{{ application.job.title }} - {{ application.job.company.name }} - {{ application.get_status_display }}</p>
+    </div>
+    {% if application.conversation %}<a class="btn btn-soft" href="{% url 'notifications:conversation_detail' application.conversation.pk %}">Message</a>{% endif %}
+  </div>
+
+  <div class="grid two">
+    <div class="panel">
+      <h2 class="h5">Candidate details</h2>
+      <div class="candidate-profile-grid">
+        <p><strong>Email:</strong> {{ application.candidate.email }}</p>
+        <p><strong>Phone:</strong> {{ application.candidate.jobseeker_profile.phone_number|default:application.candidate.phone_number }}</p>
+        <p><strong>Title:</strong> {{ application.candidate.jobseeker_profile.professional_title|default:'Not provided' }}</p>
+        <p><strong>Qualification:</strong> {{ application.candidate.jobseeker_profile.qualification|default:'Not provided' }}</p>
+        <p><strong>Experience:</strong> {{ application.candidate.jobseeker_profile.experience_years|default:application.candidate.jobseeker_profile.total_experience|default:'0' }} years</p>
+        <p><strong>Location:</strong> {{ application.candidate.jobseeker_profile.city|default:application.candidate.jobseeker_profile.preferred_job_location|default:application.candidate.jobseeker_profile.preferred_location|default:'Not provided' }}</p>
+      </div>
+      <h2 class="h5 mt-4">Skills</h2>
+      <div class="skill-row">{% for skill in application.candidate.jobseeker_profile.skill_names %}<span>{{ skill }}</span>{% empty %}<span>No skills added</span>{% endfor %}</div>
+      <h2 class="h5 mt-4">Candidate application</h2>
+      <p>{{ application.cover_letter|default:'No cover letter provided.'|linebreaks }}</p>
+      <a class="btn btn-outline-primary" href="{% url 'applications:download_resume' application.pk %}">Download resume</a>
+    </div>
+
+    {% if can_update %}
+      <div class="form-card form-full">
+        <h2 class="h5">Update Status</h2>
+        <form method="post">{% csrf_token %}{{ form.as_p }}<button class="btn btn-primary">Update application</button></form>
+        <a class="btn btn-soft mt-3" href="{% url 'applications:schedule_interview' application.pk %}">Schedule interview</a>
+      </div>
+    {% else %}
+      <div class="panel">
+        <h2 class="h5">Application status</h2>
+        <span class="status-badge">{{ application.get_status_display }}</span>
+        <p class="lead-muted mt-3">Recruiter updates and interview details will appear here.</p>
+      </div>
+    {% endif %}
+  </div>
+
+  <div class="panel mt-4">
+    <h2 class="h5">Interviews</h2>
+    {% for interview in application.interviews.all %}
+      <p><strong>{{ interview.interview_date }} {{ interview.interview_time }}</strong><small class="d-block text-muted">{{ interview.get_interview_mode_display }} - {{ interview.get_status_display }}</small></p>
+    {% empty %}
+      <p class="lead-muted">No interviews scheduled.</p>
+    {% endfor %}
+  </div>
+</main>
+{% endblock %}

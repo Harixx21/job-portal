@@ -1,0 +1,52 @@
+{% extends 'base.html' %}
+{% block body_class %}dashboard-body{% endblock %}
+{% block shell %}
+{% if request.user.is_employee and not request.user.is_superuser %}
+  <div class="employee-site-shell">
+    <header class="employee-site-header">
+      <a class="brand employee-brand" href="{% url 'employee:dashboard' %}">{% include 'components/brand_logo.html' %}</a>
+      <nav class="employee-site-nav" aria-label="Employee navigation">
+        <a href="{% url 'employee:dashboard' %}"><i class="bi bi-grid-1x2"></i>Dashboard</a>
+        <a href="{% url 'employee:profile' %}"><i class="bi bi-person-badge"></i>Profile</a>
+        <a href="{% url 'employee:jobs' %}"><i class="bi bi-search"></i>Jobs</a>
+        <a href="{% url 'employee:saved_jobs' %}"><i class="bi bi-bookmark"></i>Saved</a>
+        <a href="{% url 'employee:applications' %}"><i class="bi bi-kanban"></i>Applications</a>
+        <a href="{% url 'employee:interviews' %}"><i class="bi bi-calendar-check"></i>Interviews</a>
+      </nav>
+      <div class="employee-site-actions">
+        <a class="icon-btn" href="{% url 'notifications:conversations' %}" aria-label="Messages"><i class="bi bi-chat-dots"></i></a>
+        {% include 'components/notification_dropdown.html' %}
+        <form method="post" action="{% url 'accounts:logout' %}">{% csrf_token %}<button class="icon-btn" type="submit" aria-label="Logout"><i class="bi bi-box-arrow-right"></i></button></form>
+      </div>
+    </header>
+    {% include 'components/alert_messages.html' %}
+{% else %}
+  <div class="dashboard-shell{% if request.user.is_admin_user or request.user.is_superuser %} admin-dashboard-shell{% endif %}" data-dashboard-shell>
+    {% if request.user.is_admin_user or request.user.is_superuser %}
+      <button class="sidebar-backdrop" type="button" data-sidebar-backdrop aria-label="Close navigation" hidden></button>
+    {% endif %}
+    {% include 'components/sidebar.html' %}
+    <div class="dashboard-main">
+      <header class="dashboard-topbar">
+        <button class="icon-btn mobile-sidebar-toggle{% if request.user.is_admin_user or request.user.is_superuser %} admin-sidebar-toggle{% endif %}" type="button" data-sidebar-toggle aria-controls="dashboard-sidebar" aria-expanded="false" aria-label="Open navigation">
+          <span class="sidebar-menu-icon" aria-hidden="true"><span></span><span></span><span></span></span>
+        </button>
+        <div class="topbar-search"><i class="bi bi-search"></i><input type="search" placeholder="Search roles, companies, candidates"></div>
+        <div class="topbar-actions">
+          <a class="icon-btn" href="{% url 'notifications:conversations' %}" aria-label="Messages"><i class="bi bi-chat-dots"></i></a>
+          {% include 'components/notification_dropdown.html' %}
+          <div class="profile-chip"><span>{{ request.user.username|first|upper }}</span><strong>{{ request.user.username }}</strong></div>
+        </div>
+      </header>
+      {% include 'components/alert_messages.html' %}
+{% endif %}
+
+{% block dashboard_content %}{% endblock %}
+
+{% if request.user.is_employee and not request.user.is_superuser %}
+  </div>
+{% else %}
+    </div>
+  </div>
+{% endif %}
+{% endblock %}

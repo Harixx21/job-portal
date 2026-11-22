@@ -1,0 +1,41 @@
+{% extends 'dashboard_base.html' %}
+{% block title %}Applicants - JobConnect{% endblock %}
+{% block dashboard_content %}
+<main class="dashboard-content">
+  <div class="dashboard-title">
+    <div><h1>{{ job.title }} Applicants</h1><p class="lead-muted">Applications submitted to this HR vacancy.</p></div>
+  </div>
+  <div class="filter-card filter-static mb-3">
+    <form class="grid three" method="get">
+      <input class="form-control" name="q" value="{{ request.GET.q }}" placeholder="Search by skill">
+      <select class="form-select" name="status">
+        <option value="">Any status</option>
+        {% for value,label in statuses %}<option value="{{ value }}" {% if request.GET.status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select>
+      <button class="btn btn-primary">Filter</button>
+    </form>
+  </div>
+  <div class="premium-table">
+    <table class="table table-hover">
+      <thead><tr><th>Candidate</th><th>Profile</th><th>Status</th><th>Applied</th><th>Resume</th><th></th></tr></thead>
+      <tbody>
+        {% for app in applications %}
+          <tr>
+            <td><strong>{{ app.candidate.jobseeker_profile.full_name }}</strong><small class="d-block text-muted">{{ app.candidate.email }}</small></td>
+            <td>
+              <strong>{{ app.candidate.jobseeker_profile.professional_title|default:'Candidate' }}</strong>
+              <small class="d-block text-muted">{% for skill in app.candidate.jobseeker_profile.skill_names|slice:":3" %}{{ skill }}{% if not forloop.last %}, {% endif %}{% empty %}No skills added{% endfor %}</small>
+            </td>
+            <td><span class="status-badge">{{ app.get_status_display }}</span></td>
+            <td>{{ app.applied_at|date:"M d, Y" }}</td>
+            <td><a href="{% url 'applications:download_resume' app.pk %}">Download</a></td>
+            <td><a class="btn btn-sm btn-soft" href="{% url 'applications:detail' app.pk %}">Manage</a></td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="6">{% include 'components/empty_state.html' with title='No applicants yet' %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</main>
+{% endblock %}

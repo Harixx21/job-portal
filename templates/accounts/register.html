@@ -1,0 +1,8 @@
+{% extends 'base.html' %}
+{% block title %}Register · JobConnect{% endblock %}
+{% block shell %}
+<main class="auth-shell">
+  <section class="auth-story"><a class="brand text-white" href="{% url 'home' %}">{% include 'components/brand_logo.html' with light=True logo_class='auth-logo' %}</a><div><span class="eyebrow">Choose your workspace</span><h1>Create the account that matches your hiring goal.</h1><p>Job seekers get profile tools and application tracking. Recruiters get job posting and applicant management.</p></div><p>Trusted by modern teams and career builders.</p></section>
+  <section class="auth-card"><div class="form-card"><h1>Join JobConnect</h1><p class="lead-muted">Select your role to start with the right workflow.</p><div class="grid two"><a class="choice" href="{% url 'accounts:register_jobseeker' %}"><i class="bi bi-person-workspace"></i><strong>Job Seeker</strong><span>Create a profile, save jobs and apply.</span></a><a class="choice" href="{% url 'accounts:register_recruiter' %}"><i class="bi bi-building"></i><strong>Recruiter</strong><span>Post jobs and manage applicants.</span></a></div><a class="d-block mt-3" href="{% url 'accounts:login' %}">Already have an account?</a></div></section>
+</main>
+{% endblock %}

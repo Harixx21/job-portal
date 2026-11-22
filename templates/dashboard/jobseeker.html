@@ -1,0 +1,27 @@
+{% extends 'dashboard_base.html' %}
+{% block title %}Candidate Dashboard · JobConnect{% endblock %}
+{% block dashboard_content %}
+<main class="dashboard-content">
+  <div class="dashboard-title"><div><h1>Welcome back, {{ profile.full_name|default:request.user.username }}</h1><p class="lead-muted">Here is what is happening with your job search.</p></div><a class="btn btn-primary" href="{% url 'jobs:list' %}">Find jobs</a></div>
+  <div class="highlight-card mb-4"><div class="d-flex justify-content-between flex-wrap gap-3"><div><span class="eyebrow">Profile strength</span><h2 class="mt-3">{{ profile.completion_percentage }}% complete</h2><p class="mb-0">Complete your profile, resume and skill set to improve recommendations.</p></div><a class="btn btn-light align-self-end" href="{% url 'accounts:jobseeker_profile' %}">Complete profile</a></div></div>
+  {% if missing_details %}
+  <div class="alert alert-info d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <span>Complete: {{ missing_details|join:", " }} to unlock stronger job matches.</span>
+    <a class="btn btn-sm btn-primary" href="{% url 'accounts:jobseeker_profile' %}">Update profile</a>
+  </div>
+  {% endif %}
+  <div class="dashboard-grid stats mb-4">
+    {% include 'components/stat_card.html' with value=applications.count label='Applied jobs' icon='bi-send-check' %}
+    {% include 'components/stat_card.html' with value=saved_count label='Saved jobs' icon='bi-bookmark-check' %}
+    {% include 'components/stat_card.html' with value=interviews.count label='Interviews' icon='bi-calendar2-check' %}
+    {% include 'components/stat_card.html' with value=profile.completion_percentage label='Profile score' icon='bi-person-check' %}
+  </div>
+  <div class="panel mb-4"><h2 class="h5 mb-3">Hiring pipeline</h2><div class="pipeline"><div class="pipeline-step">Applied<span></span></div><div class="pipeline-step">Under Review<span></span></div><div class="pipeline-step">Shortlisted<span></span></div><div class="pipeline-step">Interview<span></span></div><div class="pipeline-step">Selected<span></span></div></div></div>
+  <div class="grid two">
+    <section class="panel"><div class="d-flex justify-content-between mb-3"><h2 class="h5">Recent applications</h2><a href="{% url 'applications:mine' %}">View all</a></div>{% include 'applications/_mini_table.html' %}</section>
+    <section class="panel"><h2 class="h5 mb-3">Recommended jobs</h2><div class="grid">{% for job in recommendations %}{% include 'components/job_card.html' %}{% empty %}{% include 'components/empty_state.html' with title='No recommendations yet' message='Add skills and preferences to your profile.' %}{% endfor %}</div></section>
+    <section class="panel"><div class="d-flex justify-content-between mb-3"><h2 class="h5">Upcoming interviews</h2><a href="{% url 'applications:interviews' %}">View all</a></div>{% for interview in interviews %}<p><strong>{{ interview.application.job.title }}</strong><small class="d-block text-muted">{{ interview.interview_date }} at {{ interview.interview_time }}</small></p>{% empty %}<p class="lead-muted">No upcoming interviews.</p>{% endfor %}</section>
+    <section class="panel"><h2 class="h5 mb-3">Recent notifications</h2>{% for item in notifications %}<p><strong>{{ item.title }}</strong><small class="d-block text-muted">{{ item.created_at|timesince }} ago</small></p>{% empty %}<p class="lead-muted">No notifications.</p>{% endfor %}</section>
+  </div>
+</main>
+{% endblock %}

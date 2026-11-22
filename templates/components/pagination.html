@@ -1,0 +1,7 @@
+{% if page_obj.has_other_pages %}
+<nav class="premium-pagination" aria-label="Pagination">
+  {% if page_obj.has_previous %}<a href="?{% if request.GET %}{{ request.GET.urlencode }}&amp;{% endif %}page={{ page_obj.previous_page_number }}"><i class="bi bi-arrow-left"></i>Previous</a>{% endif %}
+  <span>Page {{ page_obj.number }}</span>
+  {% if page_obj.has_next %}<a href="?{% if request.GET %}{{ request.GET.urlencode }}&amp;{% endif %}page={{ page_obj.next_page_number }}">Next<i class="bi bi-arrow-right"></i></a>{% endif %}
+</nav>
+{% endif %}

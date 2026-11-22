@@ -1,0 +1,18 @@
+{% extends 'dashboard_base.html' %}
+{% block title %}Manage Jobs · JobConnect{% endblock %}
+{% block dashboard_content %}
+<main class="dashboard-content">
+	<div class="dashboard-title"><div><h1>Jobs</h1><p class="lead-muted">Review job posts and moderation status.</p></div></div>
+	<form class="filter-card filter-static mb-3" method="get">
+		<div class="grid three"><input class="form-control" name="q" value="{{ request.GET.q }}" placeholder="Job, company or recruiter"><select class="form-select" name="status"><option value="">All statuses</option>{% for value,label in statuses %}<option value="{{ value }}" {% if request.GET.status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select><button class="btn btn-primary">Filter</button></div>
+	</form>
+	<div class="premium-table"><table class="table"><thead><tr><th>Job</th><th>Company</th><th>Status</th><th>Actions</th></tr></thead><tbody>
+		{% for job in jobs %}<tr><td><strong>{{ job.title }}</strong><small class="d-block text-muted">{{ job.location }} · {{ job.view_count }} views</small></td><td>{{ job.company }}<small class="d-block text-muted">{{ job.company.is_approved|yesno:'Approved,Pending approval' }}</small></td><td><span class="status-badge">{{ job.get_status_display }}</span></td><td><div class="d-flex gap-2 flex-wrap">
+			{% if not job.is_approved and job.company.is_approved %}<form method="post" action="{% url 'dashboard:approve_job' job.pk %}">{% csrf_token %}<button class="btn btn-sm btn-primary">Approve</button></form>{% elif not job.company.is_approved %}<span class="text-muted">Approve company first</span>{% endif %}
+			{% if job.status != 'rejected' %}<form method="post" action="{% url 'dashboard:reject_job' job.pk %}">{% csrf_token %}<button class="btn btn-sm btn-outline-danger">Reject</button></form>{% endif %}
+			{% if job.status == 'active' %}<form method="post" action="{% url 'dashboard:close_job' job.pk %}">{% csrf_token %}<button class="btn btn-sm btn-soft">Close</button></form>{% endif %}
+		</div></td></tr>{% empty %}<tr><td colspan="4">{% include 'components/empty_state.html' with title='No jobs found' %}</td></tr>{% endfor %}
+	</tbody></table></div>
+	{% include 'components/pagination.html' %}
+</main>
+{% endblock %}

@@ -1,0 +1,33 @@
+{% extends 'dashboard_base.html' %}
+{% block title %}Interview Monitoring - JobConnect{% endblock %}
+{% block dashboard_content %}
+<main class="dashboard-content">
+  <div class="dashboard-title"><div><h1>Interviews</h1><p class="lead-muted">Platform-wide interview schedule and status.</p></div></div>
+  <div class="filter-card filter-static mb-3">
+    <form class="grid three" method="get">
+      <input class="form-control" name="q" value="{{ request.GET.q }}" placeholder="Candidate, recruiter, job or company">
+      <select class="form-select" name="status"><option value="">Any status</option>{% for value,label in statuses %}<option value="{{ value }}" {% if request.GET.status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+      <button class="btn btn-primary" type="submit">Filter</button>
+    </form>
+  </div>
+  <div class="premium-table">
+    <table class="table table-hover">
+      <thead><tr><th>Candidate</th><th>Job / Company</th><th>Recruiter</th><th>Schedule</th><th>Mode</th><th>Status</th><th>Application</th></tr></thead>
+      <tbody>
+        {% for interview in interviews %}
+          <tr>
+            <td>{{ interview.candidate.jobseeker_profile.full_name|default:interview.candidate.username }}<small class="d-block text-muted">{{ interview.candidate.email }}</small></td>
+            <td>{{ interview.application.job.title }}<small class="d-block text-muted">{{ interview.application.job.company.name }}</small></td>
+            <td>{{ interview.recruiter.email }}</td>
+            <td>{{ interview.interview_date|date:'M d, Y' }} · {{ interview.interview_time|time:'g:i A' }}</td>
+            <td>{{ interview.get_interview_mode_display }}</td>
+            <td><span class="status-badge">{{ interview.get_status_display }}</span></td>
+            <td><a class="btn btn-sm btn-soft" href="{% url 'applications:detail' interview.application_id %}">View</a></td>
+          </tr>
+        {% empty %}<tr><td colspan="7">{% include 'components/empty_state.html' with title='No interviews found' %}</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% include 'components/pagination.html' %}
+</main>
+{% endblock %}

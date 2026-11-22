@@ -1,0 +1,6 @@
+{% extends 'public_base.html' %}
+{% block title %}Companies · JobConnect{% endblock %}
+{% block content %}
+<header class="page-header"><div class="container"><span class="eyebrow">Verified employers</span><h1>Explore companies hiring now.</h1><p class="lead-muted">Review company profiles, industries, locations and active jobs.</p></div></header>
+<section class="section"><div class="container"><div class="grid three">{% for company in companies %}{% include 'components/company_card.html' %}{% empty %}{% include 'components/empty_state.html' with title='No companies found' %}{% endfor %}</div>{% include 'components/pagination.html' with page_obj=companies %}</div></section>
+{% endblock %}

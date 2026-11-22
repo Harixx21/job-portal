@@ -1,0 +1,52 @@
+{% extends 'public_base.html' %}
+{% block title %}{{ job.title }} · JobConnect{% endblock %}
+{% block content %}
+<header class="page-header">
+  <div class="container">
+    <div class="panel">
+      <div class="d-flex justify-content-between align-items-start flex-wrap gap-3">
+        <div class="d-flex gap-3">
+          <div class="company-avatar lg">{% if job.company.logo %}<img src="{{ job.company.logo.url }}" alt="{{ job.company.name }}">{% else %}<span>{{ job.company.name|first }}</span>{% endif %}</div>
+          <div><h1>{{ job.title }}</h1><p class="lead-muted mb-2">{{ job.company.name }} <span class="verified"><i class="bi bi-patch-check-fill"></i> Verified</span></p><div class="job-meta"><span><i class="bi bi-geo-alt"></i>{{ job.location }}</span><span><i class="bi bi-briefcase"></i>{{ job.get_job_type_display }}</span><span><i class="bi bi-laptop"></i>{{ job.get_work_mode_display }}</span></div></div>
+        </div>
+        <div class="d-flex gap-2 flex-wrap">
+          {% if request.user.is_authenticated and request.user.is_job_seeker %}
+            <form method="post" action="{% if is_saved %}{% url 'jobs:unsave' job.pk %}{% else %}{% url 'jobs:save' job.pk %}{% endif %}">
+              {% csrf_token %}
+              <button class="btn btn-soft" type="submit"><i class="bi {% if is_saved %}bi-bookmark-check{% else %}bi-bookmark{% endif %}"></i> {% if is_saved %}Saved{% else %}Save{% endif %}</button>
+            </form>
+            {% if has_applied %}<button class="btn btn-soft" disabled>Applied</button>{% else %}<a class="btn btn-primary" href="{% url 'applications:apply' job.pk %}">Apply now</a>{% endif %}
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+</header>
+<section class="section">
+  <div class="container">
+    <div class="grid layout-detail">
+      <article class="panel">
+        <h2 class="h4">Job description</h2><p>{{ job.description|linebreaks }}</p>
+        <h2 class="h4 mt-4">Responsibilities</h2><p>{{ job.responsibilities|linebreaks }}</p>
+        <h2 class="h4 mt-4">Required skills</h2><div class="skill-row">{% for skill in job.required_skills.all %}<span>{{ skill.name }}</span>{% empty %}<span>Not specified</span>{% endfor %}</div>
+        <h2 class="h4 mt-4">Qualification</h2><p>{{ job.qualification|default:'Relevant experience and a strong portfolio of work.' }}</p>
+      </article>
+      <aside class="filter-card">
+        <a class="btn btn-primary w-100 mb-3" href="{% if request.user.is_authenticated and request.user.is_job_seeker and not has_applied %}{% url 'applications:apply' job.pk %}{% elif not request.user.is_authenticated %}{% url 'accounts:login' %}{% else %}{{ job.get_absolute_url }}{% endif %}">Apply now</a>
+        <h3 class="h5">Job summary</h3>
+        <div class="job-meta d-grid gap-2 mt-3">
+          <span><i class="bi bi-currency-dollar"></i>{{ job.min_salary }} - {{ job.max_salary }} {{ job.salary_type }}</span>
+          <span><i class="bi bi-bar-chart"></i>{{ job.min_experience }} - {{ job.max_experience }} years</span>
+          <span><i class="bi bi-calendar-event"></i>Deadline {{ job.application_deadline }}</span>
+          <span><i class="bi bi-people"></i>{{ job.openings }} openings</span>
+        </div>
+        <hr>
+        <h3 class="h5">Company</h3><p class="lead-muted">{{ job.company.description|truncatewords:28 }}</p><a class="btn btn-soft w-100" href="{{ job.company.get_absolute_url }}">View company</a>
+        <hr>
+        <h3 class="h5">Similar jobs</h3>
+        <div class="grid">{% for similar in similar_jobs %}<a class="soft-pill" href="{{ similar.get_absolute_url }}">{{ similar.title }}</a>{% empty %}<p class="lead-muted">No similar active jobs yet.</p>{% endfor %}</div>
+      </aside>
+    </div>
+  </div>
+</section>
+{% endblock %}

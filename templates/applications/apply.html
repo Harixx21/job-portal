@@ -1,0 +1,31 @@
+{% extends 'dashboard_base.html' %}
+{% block title %}Apply - JobConnect{% endblock %}
+{% block dashboard_content %}
+<main class="dashboard-content">
+  <div class="dashboard-title">
+    <div>
+      <h1>Apply for {{ job.title }}</h1>
+      <p class="lead-muted">{{ job.company.name }} - {{ job.location }}</p>
+    </div>
+  </div>
+  <div class="grid two">
+    <div class="panel">
+      <span class="eyebrow">Vacancy route</span>
+      <h2 class="h5 mt-3">This application goes to the HR for this vacancy</h2>
+      <div class="job-meta d-grid gap-2 mt-3">
+        <span><i class="bi bi-building"></i>{{ job.company.name }}</span>
+        <span><i class="bi bi-person-badge"></i>{{ job.recruiter.email }}</span>
+        <span><i class="bi bi-briefcase"></i>{{ job.get_job_type_display }} - {{ job.get_work_mode_display }}</span>
+        <span><i class="bi bi-people"></i>{{ job.openings }} openings</span>
+      </div>
+    </div>
+    <div class="form-card form-apply">
+      <form method="post" enctype="multipart/form-data">
+        {% csrf_token %}
+        {{ form.as_p }}
+        <button class="btn btn-primary">Submit application to HR</button>
+      </form>
+    </div>
+  </div>
+</main>
+{% endblock %}

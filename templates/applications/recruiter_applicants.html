@@ -1,0 +1,36 @@
+{% extends 'dashboard_base.html' %}
+{% block title %}Applicants - JobConnect{% endblock %}
+{% block dashboard_content %}
+<main class="dashboard-content">
+  <div class="dashboard-title">
+    <div><h1>Applicants</h1><p class="lead-muted">Candidates who applied to jobs posted by your company.</p></div>
+  </div>
+  <div class="filter-card filter-static mb-3">
+    <form class="grid four" method="get">
+      <input class="form-control" name="q" value="{{ request.GET.q }}" placeholder="Candidate, skill, job or company">
+      <select class="form-select" name="job"><option value="">All jobs</option>{% for job in jobs %}<option value="{{ job.pk }}" {% if request.GET.job == job.pk|stringformat:'s' %}selected{% endif %}>{{ job.title }}</option>{% endfor %}</select>
+      <select class="form-select" name="status"><option value="">Any status</option>{% for value,label in statuses %}<option value="{{ value }}" {% if request.GET.status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+      <button class="btn btn-primary" type="submit">Filter</button>
+    </form>
+  </div>
+  <div class="premium-table">
+    <table class="table table-hover">
+      <thead><tr><th>Candidate</th><th>Job</th><th>Profile</th><th>Status</th><th>Applied</th><th>Resume</th><th></th></tr></thead>
+      <tbody>
+        {% for app in applications %}
+          <tr>
+            <td><strong>{{ app.candidate.jobseeker_profile.full_name|default:app.candidate.username }}</strong><small class="d-block text-muted">{{ app.candidate.email }}</small></td>
+            <td>{{ app.job.title }}<small class="d-block text-muted">{{ app.job.company.name }}</small></td>
+            <td><strong>{{ app.candidate.jobseeker_profile.professional_title|default:'Candidate' }}</strong><small class="d-block text-muted">{% for skill in app.candidate.jobseeker_profile.skill_names|slice:":3" %}{{ skill }}{% if not forloop.last %}, {% endif %}{% empty %}No skills added{% endfor %}</small></td>
+            <td><span class="status-badge">{{ app.get_status_display }}</span></td>
+            <td>{{ app.applied_at|date:'M d, Y' }}</td>
+            <td><a href="{% url 'applications:download_resume' app.pk %}">Download</a></td>
+            <td><a class="btn btn-sm btn-soft" href="{% url 'applications:detail' app.pk %}">Manage</a></td>
+          </tr>
+        {% empty %}<tr><td colspan="7">{% include 'components/empty_state.html' with title='No applicants found' message='Applications for your jobs will appear here.' %}</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% include 'components/pagination.html' %}
+</main>
+{% endblock %}

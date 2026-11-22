@@ -1,0 +1,21 @@
+{% extends 'dashboard_base.html' %}
+{% block title %}Recruiter Dashboard · JobConnect{% endblock %}
+{% block dashboard_content %}
+<main class="dashboard-content">
+  <div class="dashboard-title"><div><h1>Recruiter Dashboard</h1><p class="lead-muted">Manage postings, applicants, interviews and candidate communication.</p></div><a class="btn btn-primary" href="{% url 'jobs:create' %}"><i class="bi bi-plus-lg me-1"></i>Post New Job</a></div>
+  <div class="dashboard-grid stats mb-4">
+    {% include 'components/stat_card.html' with value=active_jobs label='Active jobs' icon='bi-briefcase' %}
+    {% include 'components/stat_card.html' with value=total_applications label='Total applicants' icon='bi-people' %}
+    {% include 'components/stat_card.html' with value=shortlisted_count label='Shortlisted' icon='bi-person-check' %}
+    {% include 'components/stat_card.html' with value=interview_count label='Interviews' icon='bi-calendar-check' %}
+  </div>
+  <div class="grid two mb-4">
+    <div class="panel"><h2 class="h5">Applications by month</h2>{% if has_application_activity %}<canvas id="usersChart" data-label="Applications"></canvas>{{ monthly_applications|json_script:'usersChartData' }}{% else %}{% include 'components/empty_state.html' with title='No application activity yet' message='Monthly application trends will appear when candidates apply to your jobs.' %}{% endif %}</div>
+    <div class="panel"><h2 class="h5">Application status</h2>{% if has_application_activity %}<canvas id="statusChart"></canvas>{{ application_status_chart|json_script:'statusChartData' }}{% else %}{% include 'components/empty_state.html' with title='No applications yet' message='Application status totals will appear here after your first application.' %}{% endif %}</div>
+  </div>
+  <div class="grid two">
+    <section class="panel"><div class="d-flex justify-content-between mb-3"><h2 class="h5">Recent jobs</h2><a href="{% url 'jobs:recruiter_jobs' %}">Manage jobs</a></div><div class="grid">{% for job in jobs %}{% include 'components/job_card.html' %}{% empty %}{% include 'components/empty_state.html' with title='No jobs posted' %}{% endfor %}</div></section>
+    <section class="panel"><h2 class="h5 mb-3">Recent applicants</h2>{% include 'applications/_mini_table.html' %}</section>
+  </div>
+</main>
+{% endblock %}

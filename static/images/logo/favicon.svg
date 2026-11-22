@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-labelledby="title">
+  <title id="title">JobConnect</title>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M26 14v28c0 7-4 11-11 11-4 0-8-2-10-5" stroke="#0B1F3A" stroke-width="7"/>
+    <path d="M53 20c-4-4-9-6-15-6-12 0-20 8-20 18s8 18 20 18c6 0 11-2 15-6" stroke="#0B1F3A" stroke-width="7"/>
+    <path d="m29 40 14-14m0 0h-9m9 0v9" stroke="#1677FF" stroke-width="5"/>
+  </g>
+</svg>

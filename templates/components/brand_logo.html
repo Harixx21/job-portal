@@ -1,0 +1,6 @@
+{% load static %}
+{% if light %}
+  <img class="brand-logo{% if logo_class %} {{ logo_class }}{% endif %}" src="{% static 'images/logo/jobconnect-logo-white.svg' %}" alt="JobConnect — Find, Apply, Grow">
+{% else %}
+  <img class="brand-logo{% if logo_class %} {{ logo_class }}{% endif %}" src="{% static 'images/logo/jobconnect-logo.svg' %}" alt="JobConnect — Find, Apply, Grow">
+{% endif %}
