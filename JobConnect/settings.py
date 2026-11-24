@@ -93,6 +93,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -152,7 +153,11 @@ else:
             'USER': env_value('DATABASE_USER', 'DB_USER', 'root'),
             'PASSWORD': env_value('DATABASE_PASSWORD', 'DB_PASSWORD', ''),
             'HOST': env_value('DATABASE_HOST', 'DB_HOST', '127.0.0.1'),
-            'PORT': env_value('DATABASE_PORT', 'DB_PORT', '3306'),
+            'PORT': env_value(
+                'DATABASE_PORT',
+                'DB_PORT',
+                default='5432' if DATABASE_ENGINE == 'django.db.backends.postgresql' else '3306'
+            ),
         }
     }
     if DATABASE_ENGINE == 'django.db.backends.mysql':
@@ -196,6 +201,14 @@ USE_TZ = True
 STATIC_URL = '/static/'
 STATICFILES_DIRS = [BASE_DIR / 'static']
 STATIC_ROOT = BASE_DIR / 'staticfiles'
+STORAGES = {
+    "default": {
+        "BACKEND": "django.core.files.storage.FileSystemStorage",
+    },
+    "staticfiles": {
+        "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage",
+    },
+}
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 PRIVATE_MEDIA_ROOT = Path(config('PRIVATE_MEDIA_ROOT', default=str(BASE_DIR / 'private_media'))).resolve()
