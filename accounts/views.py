@@ -1,6 +1,7 @@
 import logging
 import smtplib
 import socket
+import traceback
 from datetime import timedelta
 
 from django.contrib import messages
@@ -113,6 +114,22 @@ class UserPasswordResetView(PasswordResetView):
     email_template_name = 'emails/password_reset.txt'
     html_email_template_name = 'emails/password_reset.html'
     success_url = reverse_lazy('accounts:login')
+
+    def form_valid(self, form):
+        try:
+            return super().form_valid(form)
+        except (smtplib.SMTPException, OSError) as error:
+            frames = traceback.extract_tb(error.__traceback__)
+            locations = ' > '.join(
+                '{}:{}'.format(frame.name, frame.lineno)
+                for frame in frames[-5:]
+            )
+            logger.error(
+                'Password reset email delivery failed; exception_type=%s; frames=%s',
+                type(error).__name__,
+                locations,
+            )
+            return redirect(self.success_url)
 
 
 @method_decorator(rate_limit('password-reset-confirm', 10, 3600), name='dispatch')

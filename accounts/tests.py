@@ -1,3 +1,4 @@
+import smtplib
 from datetime import timedelta
 from hashlib import sha256
 from pathlib import Path
@@ -387,6 +388,27 @@ class HireConnectTests(TestCase):
             self.assertEqual(unknown_response.status_code, response.status_code)
             self.assertEqual(unknown_response['Location'], response['Location'])
             self.assertEqual(len(mail.outbox), 1)
+
+    def test_password_reset_email_failure_is_logged_safely_and_stays_generic(self):
+        from django.contrib.auth.forms import PasswordResetForm
+
+        private_email = self.hr.email
+        private_marker = 'smtp-private-marker'
+        failure = smtplib.SMTPAuthenticationError(
+            535,
+            'Rejected {} {}'.format(private_email, private_marker).encode(),
+        )
+        with patch.object(PasswordResetForm, 'save', side_effect=failure):
+            with self.assertLogs('accounts.views', level='ERROR') as captured:
+                response = self.client.post(
+                    reverse('accounts:password_reset'),
+                    {'email': private_email},
+                )
+
+        self.assertRedirects(response, reverse('accounts:login'))
+        self.assertIn('SMTPAuthenticationError', '\n'.join(captured.output))
+        self.assertNotIn(private_email, '\n'.join(captured.output))
+        self.assertNotIn(private_marker, '\n'.join(captured.output))
 
     def test_password_reset_confirmation_is_rate_limited(self):
         url = reverse('accounts:password_reset_confirm', args=['invalid', 'invalid'])
