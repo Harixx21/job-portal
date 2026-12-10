@@ -178,6 +178,7 @@ def admin_dashboard(request):
             .values('month')
             .annotate(total=Count('pk'))
             .order_by('month')
+            if item['month'] is not None
         ],
         'has_user_activity': total_users > 0,
         'has_application_activity': total_applications > 0,

@@ -3,12 +3,13 @@ from datetime import timedelta
 from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from django.core.exceptions import ImproperlyConfigured
 from django.core.management import call_command, CommandError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.cache import cache
+from django.db import OperationalError
 from django.test import TestCase
 from django.test import override_settings
 
@@ -126,6 +127,27 @@ class HireConnectTests(TestCase):
         response = self.login_post('employee@example.com', password='wrong-password', role=CustomUser.Roles.EMPLOYEE)
         self.assertContains(response, 'Invalid username/email or password.')
 
+    def test_backend_database_failure_logs_context_without_credentials(self):
+        private_email = 'private-backend@example.test'
+        private_password = 'private-backend-password'
+        self.client.raise_request_exception = False
+        with patch(
+            'accounts.models.CustomUser.objects.get',
+            side_effect=OperationalError('{} {}'.format(private_email, private_password)),
+        ):
+            with self.assertLogs('accounts.backends', level='ERROR') as backend_logs:
+                response = self.client.post(reverse('accounts:login'), {
+                    'login_identifier': private_email,
+                    'password': private_password,
+                    'selected_role': CustomUser.Roles.ADMIN,
+                })
+
+        self.assertEqual(response.status_code, 500)
+        combined = '\n'.join(backend_logs.output)
+        self.assertIn('OperationalError', combined)
+        self.assertNotIn(private_email, combined)
+        self.assertNotIn(private_password, combined)
+
     def test_inactive_account(self):
         self.employee.is_active = False
         self.employee.save(update_fields=['is_active'])
@@ -164,6 +186,36 @@ class HireConnectTests(TestCase):
         self.client.login(username='adminuser', password=self.password)
         response = self.client.get(reverse('portal_admin:dashboard'))
         self.assertEqual(response.status_code, 200)
+
+    @override_settings(DEBUG=False, SECURE_SSL_REDIRECT=False)
+    def test_admin_login_and_dashboard_with_debug_false(self):
+        response = self.client.post(
+            reverse('accounts:login'),
+            {
+                'login_identifier': 'admin@example.com',
+                'password': self.password,
+                'selected_role': CustomUser.Roles.ADMIN,
+            },
+            follow=True,
+        )
+        self.assertRedirects(response, reverse('portal_admin:dashboard'))
+        self.assertEqual(response.status_code, 200)
+
+    def test_admin_dashboard_handles_null_monthly_user_created_at(self):
+        self.client.login(username='adminuser', password=self.password)
+        mock_qs = MagicMock()
+        mock_qs.values.return_value.annotate.return_value.order_by.return_value = [
+            {'month': None, 'total': 1},
+        ]
+        with patch.object(CustomUser.objects, 'annotate', return_value=mock_qs):
+            response = self.client.get(reverse('portal_admin:dashboard'))
+        self.assertEqual(response.status_code, 200)
+
+    def test_logging_configuration_emits_errors_when_debug_false(self):
+        self.assertIn('console', jobconnect_settings.LOGGING['handlers'])
+        self.assertNotIn('filters', jobconnect_settings.LOGGING['handlers']['console'])
+        self.assertNotIn('django.request', jobconnect_settings.LOGGING['loggers'])
+        self.assertEqual(jobconnect_settings.LOGGING['loggers']['accounts']['handlers'], ['console'])
 
     def test_admin_hr_user_listing_does_not_create_profiles_on_get(self):
         profileless_hr = CustomUser.objects.create_user(
