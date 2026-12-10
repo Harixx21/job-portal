@@ -107,7 +107,7 @@ class UserLogoutView(LogoutView):
     pass
 
 
-@method_decorator(rate_limit('password-reset', 10, 3600, lambda request, args, kwargs: request.POST.get('email', '').strip().lower(), identity_limit=3), name='dispatch')
+@method_decorator(rate_limit('password-reset', 10, 3600, lambda request, args, kwargs: request.POST.get('email', '').strip().lower(), identity_limit=5), name='dispatch')
 class UserPasswordResetView(PasswordResetView):
     template_name = 'accounts/password_reset.html'
     email_template_name = 'emails/password_reset.txt'

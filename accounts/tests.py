@@ -1,4 +1,5 @@
 from datetime import timedelta
+from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -309,9 +310,83 @@ class HireConnectTests(TestCase):
 
     def test_password_reset_is_rate_limited(self):
         url = reverse('accounts:password_reset')
-        for _ in range(3):
+        for _ in range(5):
             self.assertEqual(self.client.post(url, {'email': 'nobody@example.test'}).status_code, 302)
         self.assertEqual(self.client.post(url, {'email': 'nobody@example.test'}).status_code, 429)
+
+    def test_password_reset_does_not_share_ip_quota_across_render_clients(self):
+        url = reverse('accounts:password_reset')
+        with override_settings(IS_RENDER=True):
+            for index in range(11):
+                response = self.client.post(
+                    url,
+                    {'email': 'unknown-{}@example.test'.format(index)},
+                    REMOTE_ADDR='10.0.0.5',
+                    HTTP_X_FORWARDED_FOR='198.51.100.250, 203.0.113.{}'.format(index + 1),
+                )
+                self.assertEqual(response.status_code, 302)
+
+    def test_password_reset_uses_rightmost_forwarded_client_ip(self):
+        url = reverse('accounts:password_reset')
+        with override_settings(IS_RENDER=True):
+            for index in range(10):
+                response = self.client.post(
+                    url,
+                    {'email': 'unknown-{}@example.test'.format(index)},
+                    REMOTE_ADDR='10.0.0.5',
+                    HTTP_X_FORWARDED_FOR='192.0.2.{}, 203.0.113.25'.format(index + 1),
+                )
+                self.assertEqual(response.status_code, 302)
+
+            response = self.client.post(
+                url,
+                {'email': 'unknown-11@example.test'},
+                REMOTE_ADDR='10.0.0.5',
+                HTTP_X_FORWARDED_FOR='198.51.100.1, 203.0.113.25',
+            )
+            self.assertEqual(response.status_code, 429)
+
+    def test_password_reset_wait_window_expiry_allows_generic_request(self):
+        from django.core import mail
+
+        user = CustomUser.objects.create_user(
+            username='reset_hr',
+            email='reset-hr@example.test',
+            password=self.password,
+            role=CustomUser.Roles.HR,
+            is_email_verified=True,
+        )
+        url = reverse('accounts:password_reset')
+        email = user.email
+        with override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend'):
+            with patch('django.contrib.auth.forms.PasswordResetForm.save') as save:
+                for _ in range(5):
+                    response = self.client.post(url, {'email': email})
+                    self.assertEqual(response.status_code, 302)
+                self.assertEqual(save.call_count, 5)
+
+                blocked = self.client.post(url, {'email': email})
+                self.assertEqual(blocked.status_code, 429)
+                self.assertEqual(save.call_count, 5)
+
+            identity_key = 'password-reset:identity:{}'.format(email)
+            cache_key = 'rate-limit:password-reset:{}'.format(
+                sha256(identity_key.casefold().encode('utf-8')).hexdigest()
+            )
+            self.assertTrue(cache.touch(cache_key, timeout=0))
+
+            response = self.client.post(url, {'email': email})
+            self.assertRedirects(response, reverse('accounts:login'))
+            self.assertEqual(len(mail.outbox), 1)
+
+            unknown_response = self.client.post(
+                url,
+                {'email': 'not-a-user@example.test'},
+                REMOTE_ADDR='192.0.2.45',
+            )
+            self.assertEqual(unknown_response.status_code, response.status_code)
+            self.assertEqual(unknown_response['Location'], response['Location'])
+            self.assertEqual(len(mail.outbox), 1)
 
     def test_password_reset_confirmation_is_rate_limited(self):
         url = reverse('accounts:password_reset_confirm', args=['invalid', 'invalid'])
