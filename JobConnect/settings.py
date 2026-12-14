@@ -51,6 +51,7 @@ def bool_config(name, default=False):
 
 
 configured_environment = config('DEPLOYMENT_ENV', default='development').strip().lower()
+IS_RENDER = bool_config('RENDER', default=False)
 DEBUG = bool_config('DEBUG', configured_environment != 'production')
 DEPLOYMENT_ENV = 'production' if not DEBUG else configured_environment
 if DEPLOYMENT_ENV == 'production' and DEBUG:

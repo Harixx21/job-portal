@@ -9,7 +9,7 @@ from django.core.exceptions import ImproperlyConfigured
 from django.core.management import call_command, CommandError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.cache import cache
-from django.db import OperationalError
+from django.db import IntegrityError, OperationalError
 from django.test import TestCase
 from django.test import override_settings
 
@@ -94,6 +94,96 @@ class HireConnectTests(TestCase):
             'password2': self.password,
         })
         self.assertContains(response, 'already exists')
+
+    def test_user_registration_prevents_case_insensitive_duplicate_email(self):
+        response = self.client.post(reverse('accounts:register_recruiter'), {
+            'username': 'newhrcase',
+            'email': 'HR@EXAMPLE.COM',
+            'phone_number': '9999999998',
+            'password1': self.password,
+            'password2': self.password,
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'already exists')
+
+    def test_registration_rolls_back_user_if_profile_creation_fails(self):
+        self.client.raise_request_exception = False
+        with patch('accounts.forms.JobSeekerProfile.objects.create', side_effect=OperationalError('profile write failed')):
+            with self.assertLogs('accounts.views', level='ERROR') as captured:
+                response = self.client.post(reverse('accounts:register_jobseeker'), {
+                    'username': 'rollbackuser',
+                    'email': 'rollbackuser@example.com',
+                    'phone_number': '9999999997',
+                    'password1': self.password,
+                    'password2': self.password,
+                })
+        self.assertEqual(response.status_code, 500)
+        self.assertFalse(CustomUser.objects.filter(username='rollbackuser').exists())
+        self.assertIn('OperationalError', '\n'.join(captured.output))
+        self.assertNotIn('rollbackuser@example.com', '\n'.join(captured.output))
+
+    def test_registration_handles_concurrent_integrity_error_cleanly(self):
+        with patch('accounts.forms.JobSeekerRegistrationForm.save', side_effect=IntegrityError('duplicate')):
+            response = self.client.post(reverse('accounts:register_jobseeker'), {
+                'username': 'raceuser',
+                'email': 'raceuser@example.com',
+                'phone_number': '9999999994',
+                'password1': self.password,
+                'password2': self.password,
+            })
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'already exists')
+
+    @override_settings(DEBUG=False, SECURE_SSL_REDIRECT=False)
+    def test_newly_registered_employee_and_hr_can_login_with_debug_false(self):
+        emp_reg = self.client.post(reverse('accounts:register_employee'), {
+            'username': 'freshemployee',
+            'email': 'freshemployee@example.com',
+            'phone_number': '9999999901',
+            'password1': self.password,
+            'password2': self.password,
+        })
+        emp_user = CustomUser.objects.get(email='freshemployee@example.com')
+        self.assertRedirects(emp_reg, reverse('accounts:verify_registration_otp', args=[emp_user.pk]))
+        emp_otp = EmailOTP.objects.get(user=emp_user, is_used=False)
+        self.client.post(reverse('accounts:verify_registration_otp', args=[emp_user.pk]), {'code': emp_otp.code})
+        self.client.logout()
+        emp_login = self.client.post(
+            reverse('accounts:login'),
+            {
+                'login_identifier': 'freshemployee@example.com',
+                'password': self.password,
+                'selected_role': CustomUser.Roles.EMPLOYEE,
+            },
+            follow=True,
+        )
+        self.assertRedirects(emp_login, reverse('employee:dashboard'))
+        self.assertEqual(emp_login.status_code, 200)
+        self.client.logout()
+
+        hr_reg = self.client.post(reverse('accounts:register_recruiter'), {
+            'username': 'freshhr',
+            'email': 'freshhr@example.com',
+            'phone_number': '9999999902',
+            'password1': self.password,
+            'password2': self.password,
+        })
+        hr_user = CustomUser.objects.get(email='freshhr@example.com')
+        self.assertRedirects(hr_reg, reverse('accounts:verify_registration_otp', args=[hr_user.pk]))
+        hr_otp = EmailOTP.objects.get(user=hr_user, is_used=False)
+        self.client.post(reverse('accounts:verify_registration_otp', args=[hr_user.pk]), {'code': hr_otp.code})
+        self.client.logout()
+        hr_login = self.client.post(
+            reverse('accounts:login'),
+            {
+                'login_identifier': 'freshhr@example.com',
+                'password': self.password,
+                'selected_role': CustomUser.Roles.HR,
+            },
+            follow=True,
+        )
+        self.assertRedirects(hr_login, reverse('hr:approval_pending'))
+        self.assertEqual(hr_login.status_code, 200)
 
     def test_admin_login_using_admin_tab(self):
         response = self.login_post('admin@example.com', role=CustomUser.Roles.ADMIN)

@@ -9,6 +9,7 @@ from django.contrib.auth import login, logout
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import LoginView, LogoutView, PasswordChangeView, PasswordResetConfirmView, PasswordResetView
 from django.core.mail import send_mail
+from django.db import IntegrityError
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse_lazy
@@ -155,36 +156,71 @@ def redirect_to_otp(user):
     return redirect('accounts:verify_registration_otp', user_id=user.pk)
 
 
+def _log_safe_exception(context_label, error):
+    frames = traceback.extract_tb(error.__traceback__)
+    locations = ' > '.join(
+        '{}:{}'.format(frame.name, frame.lineno)
+        for frame in frames[-5:]
+    )
+    logger.error(
+        '%s; exception_type=%s; frames=%s',
+        context_label,
+        type(error).__name__,
+        locations,
+    )
+
+
+def _register_account(request, form_class, title, success_message):
+    form = form_class(request.POST or None)
+    if request.method == 'POST' and form.is_valid():
+        try:
+            user = form.save()
+        except IntegrityError:
+            form.add_error(None, 'An account with this username or email already exists.')
+        except Exception as error:
+            _log_safe_exception('Registration account creation failed', error)
+            raise
+        else:
+            try:
+                send_registration_otp(user)
+            except (smtplib.SMTPException, OSError, socket.timeout) as error:
+                logger.error(
+                    'Registration OTP delivery failed for user id %s; exception_type=%s',
+                    user.pk,
+                    type(error).__name__,
+                )
+                messages.error(
+                    request,
+                    'Your account was created but the verification email could not be sent. '
+                    'Use resend OTP after checking your email settings.',
+                )
+            except Exception as error:
+                _log_safe_exception('Registration OTP processing failed', error)
+                raise
+            else:
+                messages.success(request, success_message)
+            return redirect_to_otp(user)
+    return render(request, 'accounts/register_form.html', {'form': form, 'title': title})
+
+
 @rate_limit('registration', 10, 3600)
 def register_jobseeker(request):
-    form = JobSeekerRegistrationForm(request.POST or None)
-    if request.method == 'POST' and form.is_valid():
-        user = form.save()
-        try:
-            send_registration_otp(user)
-        except (smtplib.SMTPException, OSError, socket.timeout):
-            logger.exception('Registration OTP delivery failed for user id %s', user.pk)
-            messages.error(request, 'Your account was created but the verification email could not be sent. Use resend OTP after checking your email settings.')
-        else:
-            messages.success(request, 'OTP sent to your email. Verify it to activate your Employee account.')
-        return redirect_to_otp(user)
-    return render(request, 'accounts/register_form.html', {'form': form, 'title': 'Employee Registration'})
+    return _register_account(
+        request,
+        JobSeekerRegistrationForm,
+        'Employee Registration',
+        'OTP sent to your email. Verify it to activate your Employee account.',
+    )
 
 
 @rate_limit('registration', 10, 3600)
 def register_recruiter(request):
-    form = RecruiterRegistrationForm(request.POST or None)
-    if request.method == 'POST' and form.is_valid():
-        user = form.save()
-        try:
-            send_registration_otp(user)
-        except (smtplib.SMTPException, OSError, socket.timeout):
-            logger.exception('Registration OTP delivery failed for user id %s', user.pk)
-            messages.error(request, 'Your account was created but the verification email could not be sent. Use resend OTP after checking your email settings.')
-        else:
-            messages.success(request, 'OTP sent to your email. Verify it to submit your HR account for admin approval.')
-        return redirect_to_otp(user)
-    return render(request, 'accounts/register_form.html', {'form': form, 'title': 'HR Registration'})
+    return _register_account(
+        request,
+        RecruiterRegistrationForm,
+        'HR Registration',
+        'OTP sent to your email. Verify it to submit your HR account for admin approval.',
+    )
 
 
 @rate_limit('otp-resend', 10, 3600, lambda request, args, kwargs: kwargs.get('user_id'), identity_limit=5)
@@ -202,8 +238,12 @@ def resend_registration_otp(request, user_id):
         return redirect('accounts:verify_registration_otp', user_id=user.pk)
     try:
         send_registration_otp(user)
-    except (smtplib.SMTPException, OSError, socket.timeout):
-        logger.exception('Registration OTP resend failed for user id %s', user.pk)
+    except (smtplib.SMTPException, OSError, socket.timeout) as error:
+        logger.error(
+            'Registration OTP resend failed for user id %s; exception_type=%s',
+            user.pk,
+            type(error).__name__,
+        )
         messages.error(request, 'The verification email could not be sent. Please check the email service configuration and try again.')
     else:
         messages.success(request, 'A new verification OTP was sent to your email.')

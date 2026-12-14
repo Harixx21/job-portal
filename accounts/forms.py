@@ -1,6 +1,7 @@
 from django import forms
 from django.contrib.auth import authenticate
 from django.contrib.auth.forms import UserCreationForm
+from django.db import transaction
 from django.db.models import Q
 
 from .models import CandidateSkill, Certification, CustomUser, Education, Experience, JobSeekerProfile, Project, RecruiterProfile, Skill
@@ -70,8 +71,8 @@ class BaseRegistrationForm(UserCreationForm):
         fields = ['username', 'email', 'phone_number', 'password1', 'password2']
 
     def clean_email(self):
-        email = self.cleaned_data['email'].lower()
-        if CustomUser.objects.filter(email=email).exists():
+        email = self.cleaned_data['email'].strip().lower()
+        if CustomUser.objects.filter(email__iexact=email).exists():
             raise forms.ValidationError('An account with this email already exists.')
         return email
 
@@ -84,8 +85,9 @@ class JobSeekerRegistrationForm(BaseRegistrationForm):
         user.is_active = False
         user.is_email_verified = False
         if commit:
-            user.save()
-            JobSeekerProfile.objects.create(user=user, full_name=user.get_full_name() or user.username, phone_number=user.phone_number)
+            with transaction.atomic():
+                user.save()
+                JobSeekerProfile.objects.create(user=user, full_name=user.get_full_name() or user.username, phone_number=user.phone_number)
         return user
 
 
@@ -99,8 +101,9 @@ class RecruiterRegistrationForm(BaseRegistrationForm):
         user.is_recruiter_verified = False
         user.is_verified = False
         if commit:
-            user.save()
-            RecruiterProfile.objects.create(user=user, full_name=user.get_full_name() or user.username, phone_number=user.phone_number)
+            with transaction.atomic():
+                user.save()
+                RecruiterProfile.objects.create(user=user, full_name=user.get_full_name() or user.username, phone_number=user.phone_number)
         return user
 
 
