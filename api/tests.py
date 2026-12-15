@@ -5,11 +5,14 @@ from unittest.mock import patch
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.cache import cache
+from django.contrib.auth.models import AnonymousUser
 from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
-from rest_framework.test import APITestCase
+from redis.exceptions import ConnectionError as RedisConnectionError
+from rest_framework.test import APIRequestFactory, APITestCase
 
+from api.throttling import AnonRateThrottle, RateLimitStoreUnavailable
 from accounts.models import CustomUser, JobSeekerProfile, RecruiterProfile, Skill
 from applications.models import Interview, JobApplication
 from companies.models import Company
@@ -51,6 +54,23 @@ class APITestBase(APITestCase):
 
 
 class AuthenticationAPITests(APITestBase):
+    def test_api_rate_limiting_fails_closed_when_redis_is_unavailable(self):
+        request = APIRequestFactory().get('/api/v1/jobs/')
+        request.user = AnonymousUser()
+        throttle = AnonRateThrottle()
+        with patch.object(
+            throttle.cache,
+            'get',
+            side_effect=RedisConnectionError('cache unavailable'),
+        ):
+            with self.assertRaises(RateLimitStoreUnavailable) as error:
+                throttle.allow_request(request, None)
+        self.assertEqual(error.exception.status_code, 503)
+        self.assertEqual(
+            str(error.exception.detail),
+            'Request protection is temporarily unavailable.',
+        )
+
     @patch('api.views.send_registration_otp')
     def test_register_sets_server_controlled_role_and_never_returns_otp(self, send_otp):
         response = self.client.post('/api/v1/auth/register/', {'username': 'newuser', 'email': 'new@example.test', 'password': 'SafePass!123', 'role': 'employee'}, format='json')
@@ -181,8 +201,9 @@ class AuthenticationAPITests(APITestBase):
 
     def test_email_otp_verification_consumes_code(self):
         from accounts.models import EmailOTP
+        from django.contrib.auth.hashers import make_password
         user = CustomUser.objects.create_user(username='pending', email='pending@example.test', password='StrongPass!123', is_active=False, is_email_verified=False)
-        otp = EmailOTP.objects.create(user=user, code='123456', expires_at=timezone.now()+timedelta(minutes=10))
+        otp = EmailOTP.objects.create(user=user, code='', code_hash=make_password('123456'), expires_at=timezone.now()+timedelta(minutes=10))
         response = self.client.post('/api/v1/auth/verify-email/', {'email': user.email, 'code': '123456'}, format='json')
         self.assertEqual(response.status_code, 200)
         otp.refresh_from_db(); user.refresh_from_db()
@@ -276,6 +297,27 @@ class HRAndAdminAPITests(APITestBase):
         RecruiterProfile.objects.create(user=unapproved, full_name='Pending')
         self.auth(unapproved)
         self.assertEqual(self.client.get('/api/v1/hr/jobs/').status_code, 403)
+        self.assertEqual(self.client.get('/api/v1/hr/applicants/').status_code, 403)
+        self.assertEqual(self.client.get('/api/v1/hr/dashboard/').status_code, 403)
+
+        rejected = CustomUser.objects.create_user(
+            username='rejectedhr',
+            email='rejected@example.test',
+            password='StrongPass!123',
+            role='hr',
+            is_email_verified=True,
+            is_recruiter_verified=True,
+        )
+        RecruiterProfile.objects.create(user=rejected, full_name='Rejected', is_approved=False)
+        self.auth(rejected)
+        self.assertEqual(self.client.get('/api/v1/hr/jobs/').status_code, 403)
+        self.assertEqual(self.client.get('/api/v1/hr/applicants/').status_code, 403)
+
+        self.auth(self.candidate)
+        self.assertEqual(self.client.get('/api/v1/hr/applicants/').status_code, 403)
+        self.auth(self.admin)
+        self.assertEqual(self.client.get('/api/v1/hr/applicants/').status_code, 403)
+        self.assertEqual(self.client.get('/api/v1/admin/dashboard/').status_code, 200)
 
     def test_hr_applicant_and_resume_access_are_owned_by_job_recruiter(self):
         app = self.application()

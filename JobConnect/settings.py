@@ -12,6 +12,8 @@ https://docs.djangoproject.com/en/4.2/ref/settings/
 
 from datetime import timedelta
 from pathlib import Path
+from urllib.parse import urlsplit
+
 from decouple import config
 from django.core.exceptions import ImproperlyConfigured
 
@@ -22,12 +24,54 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/4.2/howto/deployment/checklist/
 
-def resolve_email_backend(email_backend=None, email_host_user='', email_host_password=''):
+SMTP_EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
+CONSOLE_EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
+SQLITE_DATABASE_ENGINE = 'django.db.backends.sqlite3'
+POSTGRES_DATABASE_ENGINE = 'django.db.backends.postgresql'
+MYSQL_DATABASE_ENGINE = 'django.db.backends.mysql'
+
+
+def resolve_email_backend(
+    email_backend=None,
+    email_host_user='',
+    email_host_password='',
+    deployment_env='development',
+    email_host=None,
+    email_port=None,
+    email_use_tls=None,
+    default_from_email='',
+):
+    if deployment_env == 'production':
+        required = {
+            'EMAIL_BACKEND': email_backend,
+            'EMAIL_HOST': email_host,
+            'EMAIL_PORT': email_port,
+            'EMAIL_USE_TLS': email_use_tls,
+            'EMAIL_HOST_USER': email_host_user,
+            'EMAIL_HOST_PASSWORD': email_host_password,
+            'DEFAULT_FROM_EMAIL': default_from_email,
+        }
+        missing = [
+            name for name, value in required.items()
+            if value is None or (isinstance(value, str) and not value.strip())
+        ]
+        if missing:
+            raise ImproperlyConfigured(
+                'Production requires these Gmail SMTP settings: ' + ', '.join(missing) + '.'
+            )
+        if email_backend != SMTP_EMAIL_BACKEND:
+            raise ImproperlyConfigured('Production EMAIL_BACKEND must use Django SMTP.')
+        if email_host != 'smtp.gmail.com' or email_port != 587 or email_use_tls is not True:
+            raise ImproperlyConfigured(
+                'Production Gmail SMTP requires EMAIL_HOST=smtp.gmail.com, EMAIL_PORT=587, and EMAIL_USE_TLS=True.'
+            )
+        return SMTP_EMAIL_BACKEND
+
     if email_backend:
         return email_backend
     if email_host_user and email_host_password:
-        return 'django.core.mail.backends.smtp.EmailBackend'
-    return 'django.core.mail.backends.console.EmailBackend'
+        return SMTP_EMAIL_BACKEND
+    return CONSOLE_EMAIL_BACKEND
 
 
 def resolve_secret_key(secret_key, deployment_env):
@@ -36,6 +80,18 @@ def resolve_secret_key(secret_key, deployment_env):
             raise ImproperlyConfigured('Production requires a strong SECRET_KEY of at least 50 characters.')
         return secret_key
     return secret_key or 'django-insecure-local-jobconnect-change-me'
+
+
+def resolve_jwt_signing_key(signing_key, secret_key, deployment_env):
+    if deployment_env == 'production':
+        if not signing_key or len(signing_key) < 50 or signing_key.startswith('django-insecure-'):
+            raise ImproperlyConfigured(
+                'Production requires a strong JWT_SIGNING_KEY of at least 50 characters.'
+            )
+        if signing_key == secret_key:
+            raise ImproperlyConfigured('Production JWT_SIGNING_KEY must differ from SECRET_KEY.')
+        return signing_key
+    return signing_key or secret_key
 
 
 def bool_config(name, default=False):
@@ -50,7 +106,175 @@ def bool_config(name, default=False):
     return default
 
 
+def resolve_secure_proxy_ssl_header(deployment_env):
+    if deployment_env == 'production':
+        return ('HTTP_X_FORWARDED_PROTO', 'https')
+    return None
+
+
+def validate_production_security(
+    deployment_env,
+    allowed_hosts,
+    csrf_trusted_origins,
+    ssl_redirect,
+    session_cookie_secure,
+    csrf_cookie_secure,
+    hsts_seconds=31536000,
+    hsts_include_subdomains=True,
+    hsts_preload=True,
+):
+    if deployment_env != 'production':
+        return
+
+    hosts = [host.strip() for host in allowed_hosts if host.strip()]
+    local_hosts = {'localhost', '127.0.0.1', '.localhost'}
+    if not hosts or '*' in hosts or all(host in local_hosts for host in hosts):
+        raise ImproperlyConfigured('Production requires explicit, non-local ALLOWED_HOSTS.')
+
+    origins = [origin.strip() for origin in csrf_trusted_origins if origin.strip()]
+    if not origins or any(not origin.startswith('https://') for origin in origins):
+        raise ImproperlyConfigured('Production requires HTTPS-only CSRF_TRUSTED_ORIGINS.')
+    if not ssl_redirect:
+        raise ImproperlyConfigured('Production requires SECURE_SSL_REDIRECT=True.')
+    if not session_cookie_secure or not csrf_cookie_secure:
+        raise ImproperlyConfigured(
+            'Production requires SESSION_COOKIE_SECURE=True and CSRF_COOKIE_SECURE=True.'
+        )
+    if hsts_seconds < 31536000 or not hsts_include_subdomains or not hsts_preload:
+        raise ImproperlyConfigured(
+            'Production requires the existing one-year HSTS policy with subdomains and preload enabled.'
+        )
+
+
+def resolve_database_config(
+    deployment_env,
+    engine=None,
+    name=None,
+    user=None,
+    password=None,
+    host=None,
+    port=None,
+    base_dir=None,
+):
+    engine = (engine or '').strip()
+    if engine in {'postgres', 'postgresql'}:
+        engine = POSTGRES_DATABASE_ENGINE
+    if not engine:
+        if deployment_env == 'production':
+            raise ImproperlyConfigured(
+                'Production requires DATABASE_ENGINE=django.db.backends.postgresql; SQLite is not supported.'
+            )
+        engine = SQLITE_DATABASE_ENGINE
+
+    supported_engines = {
+        SQLITE_DATABASE_ENGINE,
+        POSTGRES_DATABASE_ENGINE,
+        MYSQL_DATABASE_ENGINE,
+    }
+    if engine not in supported_engines:
+        raise ImproperlyConfigured('DATABASE_ENGINE must select SQLite, PostgreSQL, or MySQL.')
+    if deployment_env == 'production' and engine != POSTGRES_DATABASE_ENGINE:
+        raise ImproperlyConfigured(
+            'Production requires DATABASE_ENGINE=django.db.backends.postgresql; SQLite and MySQL are not supported.'
+        )
+
+    if engine == SQLITE_DATABASE_ENGINE:
+        database_path = name or str((base_dir or BASE_DIR) / 'db.sqlite3')
+        return {'default': {'ENGINE': engine, 'NAME': database_path}}
+
+    if deployment_env == 'production':
+        required = {
+            'DATABASE_NAME': name,
+            'DATABASE_USER': user,
+            'DATABASE_PASSWORD': password,
+            'DATABASE_HOST': host,
+            'DATABASE_PORT': port,
+        }
+        missing = [key for key, value in required.items() if value is None or str(value).strip() == '']
+        if missing:
+            raise ImproperlyConfigured(
+                'Production PostgreSQL requires: ' + ', '.join(missing) + '.'
+            )
+
+    port_default = '5432' if engine == POSTGRES_DATABASE_ENGINE else '3306'
+    try:
+        port_number = int(port or port_default)
+    except (TypeError, ValueError) as error:
+        raise ImproperlyConfigured('DATABASE_PORT must be a valid TCP port number.') from error
+    if not 1 <= port_number <= 65535:
+        raise ImproperlyConfigured('DATABASE_PORT must be between 1 and 65535.')
+
+    database = {
+        'ENGINE': engine,
+        'NAME': name or 'hireconnect',
+        'USER': user or 'root',
+        'PASSWORD': password or '',
+        'HOST': host or '127.0.0.1',
+        'PORT': str(port_number),
+    }
+    if engine == MYSQL_DATABASE_ENGINE:
+        database['OPTIONS'] = {'charset': 'utf8mb4'}
+    return {'default': database}
+
+
+def resolve_cache_config(deployment_env, redis_url):
+    redis_url = (redis_url or '').strip()
+    if deployment_env == 'production' and not redis_url:
+        raise ImproperlyConfigured('Production requires REDIS_URL for shared rate-limit storage.')
+    if not redis_url:
+        return {
+            'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
+            'LOCATION': 'jobconnect-local-rate-limits',
+        }
+
+    try:
+        parsed_url = urlsplit(redis_url)
+        hostname = parsed_url.hostname
+    except ValueError as error:
+        raise ImproperlyConfigured('REDIS_URL must be a valid redis:// or rediss:// URL.') from error
+    if parsed_url.scheme not in {'redis', 'rediss'} or not hostname:
+        raise ImproperlyConfigured('REDIS_URL must be a valid redis:// or rediss:// URL.')
+    return {
+        'BACKEND': 'django.core.cache.backends.redis.RedisCache',
+        'LOCATION': redis_url,
+    }
+
+
+def resolve_private_media_root(path, deployment_env, base_dir, media_root, is_render=False):
+    path = (str(path).strip() if path is not None else '')
+    if not path:
+        if deployment_env == 'production':
+            raise ImproperlyConfigured(
+                'Production requires PRIVATE_MEDIA_ROOT on persistent private storage.'
+            )
+        path = str(base_dir / 'private_media')
+
+    private_root = Path(path).expanduser()
+    if deployment_env == 'production' and not private_root.is_absolute():
+        raise ImproperlyConfigured('Production PRIVATE_MEDIA_ROOT must be an absolute path.')
+    private_root = private_root.resolve()
+    public_root = Path(media_root).resolve()
+    if (
+        private_root == public_root
+        or public_root in private_root.parents
+        or private_root in public_root.parents
+    ):
+        raise ImproperlyConfigured('PRIVATE_MEDIA_ROOT must be separate from MEDIA_ROOT.')
+
+    if deployment_env == 'production' and is_render:
+        render_disk_root = Path('/var/data').resolve()
+        if private_root != render_disk_root and render_disk_root not in private_root.parents:
+            raise ImproperlyConfigured(
+                'On Render, PRIVATE_MEDIA_ROOT must be under the configured /var/data persistent disk mount.'
+            )
+    return private_root
+
+
 configured_environment = config('DEPLOYMENT_ENV', default='development').strip().lower()
+if configured_environment in {'prod', 'production'}:
+    configured_environment = 'production'
+else:
+    configured_environment = 'development' if configured_environment in {'dev', 'local'} else configured_environment
 IS_RENDER = bool_config('RENDER', default=False)
 DEBUG = bool_config('DEBUG', configured_environment != 'production')
 DEPLOYMENT_ENV = 'production' if not DEBUG else configured_environment
@@ -59,16 +283,44 @@ if DEPLOYMENT_ENV == 'production' and DEBUG:
 
 # SECURITY WARNING: keep the secret key used in production secret!
 SECRET_KEY = resolve_secret_key(config('SECRET_KEY', default=None), DEPLOYMENT_ENV)
+JWT_SIGNING_KEY = resolve_jwt_signing_key(
+    config('JWT_SIGNING_KEY', default=None),
+    SECRET_KEY,
+    DEPLOYMENT_ENV,
+)
 
-ALLOWED_HOSTS = config('ALLOWED_HOSTS', default='localhost,127.0.0.1,.localhost').split(',')
-CSRF_TRUSTED_ORIGINS = config('CSRF_TRUSTED_ORIGINS', default='http://localhost:8000,http://127.0.0.1:8000').split(',')
+ALLOWED_HOSTS = [
+    host.strip()
+    for host in config('ALLOWED_HOSTS', default='localhost,127.0.0.1,.localhost').split(',')
+    if host.strip()
+]
+CSRF_TRUSTED_ORIGINS = [
+    origin.strip()
+    for origin in config(
+        'CSRF_TRUSTED_ORIGINS',
+        default='http://localhost:8000,http://127.0.0.1:8000',
+    ).split(',')
+    if origin.strip()
+]
 SESSION_COOKIE_SECURE = config('SESSION_COOKIE_SECURE', default=DEPLOYMENT_ENV == 'production', cast=bool)
 CSRF_COOKIE_SECURE = config('CSRF_COOKIE_SECURE', default=DEPLOYMENT_ENV == 'production', cast=bool)
 SECURE_SSL_REDIRECT = config('SECURE_SSL_REDIRECT', default=DEPLOYMENT_ENV == 'production', cast=bool)
+SECURE_PROXY_SSL_HEADER = resolve_secure_proxy_ssl_header(DEPLOYMENT_ENV)
 SECURE_HSTS_SECONDS = config('SECURE_HSTS_SECONDS', default=31536000 if DEPLOYMENT_ENV == 'production' else 0, cast=int)
 SECURE_HSTS_INCLUDE_SUBDOMAINS = config('SECURE_HSTS_INCLUDE_SUBDOMAINS', default=DEPLOYMENT_ENV == 'production', cast=bool)
 SECURE_HSTS_PRELOAD = config('SECURE_HSTS_PRELOAD', default=DEPLOYMENT_ENV == 'production', cast=bool)
 SECURE_REFERRER_POLICY = 'strict-origin-when-cross-origin'
+validate_production_security(
+    DEPLOYMENT_ENV,
+    ALLOWED_HOSTS,
+    CSRF_TRUSTED_ORIGINS,
+    SECURE_SSL_REDIRECT,
+    SESSION_COOKIE_SECURE,
+    CSRF_COOKIE_SECURE,
+    SECURE_HSTS_SECONDS,
+    SECURE_HSTS_INCLUDE_SUBDOMAINS,
+    SECURE_HSTS_PRELOAD,
+)
 
 
 # Application definition
@@ -87,6 +339,7 @@ INSTALLED_APPS = [
     'companies',
     'jobs',
     'applications',
+    'assessments',
     'notifications',
     'dashboard',
     'api',
@@ -138,31 +391,16 @@ def env_value(primary, fallback=None, default=''):
     return default
 
 
-DATABASE_ENGINE = env_value('DATABASE_ENGINE', default='django.db.backends.sqlite3')
-if DATABASE_ENGINE == 'django.db.backends.sqlite3':
-    DATABASES = {
-        'default': {
-            'ENGINE': DATABASE_ENGINE,
-            'NAME': env_value('DATABASE_NAME', 'DB_NAME', str(BASE_DIR / 'db.sqlite3')),
-        }
-    }
-else:
-    DATABASES = {
-        'default': {
-            'ENGINE': DATABASE_ENGINE,
-            'NAME': env_value('DATABASE_NAME', 'DB_NAME', 'hireconnect'),
-            'USER': env_value('DATABASE_USER', 'DB_USER', 'root'),
-            'PASSWORD': env_value('DATABASE_PASSWORD', 'DB_PASSWORD', ''),
-            'HOST': env_value('DATABASE_HOST', 'DB_HOST', '127.0.0.1'),
-            'PORT': env_value(
-                'DATABASE_PORT',
-                'DB_PORT',
-                default='5432' if DATABASE_ENGINE == 'django.db.backends.postgresql' else '3306'
-            ),
-        }
-    }
-    if DATABASE_ENGINE == 'django.db.backends.mysql':
-        DATABASES['default']['OPTIONS'] = {'charset': 'utf8mb4'}
+DATABASES = resolve_database_config(
+    DEPLOYMENT_ENV,
+    engine=env_value('DATABASE_ENGINE', default=''),
+    name=env_value('DATABASE_NAME', 'DB_NAME', default=''),
+    user=env_value('DATABASE_USER', 'DB_USER', default=''),
+    password=env_value('DATABASE_PASSWORD', 'DB_PASSWORD', default=''),
+    host=env_value('DATABASE_HOST', 'DB_HOST', default=''),
+    port=env_value('DATABASE_PORT', 'DB_PORT', default=''),
+    base_dir=BASE_DIR,
+)
 
 
 # Password validation
@@ -212,17 +450,18 @@ STORAGES = {
 }
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
-PRIVATE_MEDIA_ROOT = Path(config('PRIVATE_MEDIA_ROOT', default=str(BASE_DIR / 'private_media'))).resolve()
-if PRIVATE_MEDIA_ROOT == MEDIA_ROOT.resolve() or MEDIA_ROOT.resolve() in PRIVATE_MEDIA_ROOT.parents:
-    raise ImproperlyConfigured('PRIVATE_MEDIA_ROOT must be outside MEDIA_ROOT.')
+PRIVATE_MEDIA_ROOT = resolve_private_media_root(
+    config('PRIVATE_MEDIA_ROOT', default=''),
+    DEPLOYMENT_ENV,
+    BASE_DIR,
+    MEDIA_ROOT,
+    is_render=IS_RENDER,
+)
 
 REDIS_URL = config('REDIS_URL', default='').strip()
-if DEPLOYMENT_ENV == 'production' and not REDIS_URL:
-    raise ImproperlyConfigured('Production requires REDIS_URL for shared rate-limit storage.')
 CACHES = {
     'default': {
-        'BACKEND': 'django.core.cache.backends.redis.RedisCache' if REDIS_URL else 'django.core.cache.backends.locmem.LocMemCache',
-        'LOCATION': REDIS_URL or 'jobconnect-local-rate-limits',
+        **resolve_cache_config(DEPLOYMENT_ENV, REDIS_URL),
         'TIMEOUT': 900,
     }
 }
@@ -236,20 +475,43 @@ LOGIN_URL = 'accounts:login'
 LOGIN_REDIRECT_URL = 'dashboard:home'
 LOGOUT_REDIRECT_URL = 'home'
 
-EMAIL_BACKEND = resolve_email_backend(
-    config('EMAIL_BACKEND', default=None),
-    config('EMAIL_HOST_USER', default=''),
-    config('EMAIL_HOST_PASSWORD', default=''),
-)
-EMAIL_HOST = config('EMAIL_HOST', default='smtp.gmail.com')
-EMAIL_PORT = config('EMAIL_PORT', default=587, cast=int)
-EMAIL_USE_TLS = config('EMAIL_USE_TLS', default=True, cast=bool)
-EMAIL_HOST_USER = config('EMAIL_HOST_USER', default='')
-EMAIL_HOST_PASSWORD = config('EMAIL_HOST_PASSWORD', default='')
-DEFAULT_FROM_EMAIL = config('DEFAULT_FROM_EMAIL', default='HireConnect <noreply@hireconnect.local>')
+_email_backend = config('EMAIL_BACKEND', default=None)
+_email_host = config('EMAIL_HOST', default=None)
+_email_port_value = config('EMAIL_PORT', default=None)
+_email_tls_value = config('EMAIL_USE_TLS', default=None)
+_email_host_user = config('EMAIL_HOST_USER', default='')
+_email_host_password = config('EMAIL_HOST_PASSWORD', default='')
+_default_from_email = config('DEFAULT_FROM_EMAIL', default='')
 
-if EMAIL_HOST_USER and DEFAULT_FROM_EMAIL == 'HireConnect <noreply@hireconnect.local>':
-    DEFAULT_FROM_EMAIL = f'HireConnect <{EMAIL_HOST_USER}>'
+try:
+    _email_port = int(_email_port_value) if _email_port_value not in (None, '') else None
+except (TypeError, ValueError) as error:
+    raise ImproperlyConfigured('EMAIL_PORT must be a valid TCP port number.') from error
+if _email_port is not None and not 1 <= _email_port <= 65535:
+    raise ImproperlyConfigured('EMAIL_PORT must be between 1 and 65535.')
+
+EMAIL_USE_TLS = config('EMAIL_USE_TLS', default=True, cast=bool)
+EMAIL_HOST = _email_host or 'smtp.gmail.com'
+EMAIL_PORT = _email_port if _email_port is not None else 587
+EMAIL_HOST_USER = _email_host_user
+EMAIL_HOST_PASSWORD = _email_host_password
+DEFAULT_FROM_EMAIL = _default_from_email or (
+    f'HireConnect <{EMAIL_HOST_USER}>'
+    if EMAIL_HOST_USER
+    else 'HireConnect <noreply@hireconnect.local>'
+)
+EMAIL_BACKEND = resolve_email_backend(
+    email_backend=_email_backend,
+    email_host_user=EMAIL_HOST_USER,
+    email_host_password=EMAIL_HOST_PASSWORD,
+    deployment_env=DEPLOYMENT_ENV,
+    email_host=_email_host,
+    email_port=_email_port,
+    email_use_tls=_email_tls_value if isinstance(_email_tls_value, bool) else (
+        config('EMAIL_USE_TLS', default=None, cast=bool)
+    ),
+    default_from_email=_default_from_email,
+)
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/4.2/ref/settings/#default-auto-field
@@ -264,9 +526,9 @@ REST_FRAMEWORK = {
         'rest_framework.permissions.IsAuthenticated',
     ],
     'DEFAULT_THROTTLE_CLASSES': [
-        'rest_framework.throttling.AnonRateThrottle',
-        'rest_framework.throttling.UserRateThrottle',
-        'rest_framework.throttling.ScopedRateThrottle',
+        'api.throttling.AnonRateThrottle',
+        'api.throttling.UserRateThrottle',
+        'api.throttling.ScopedRateThrottle',
     ],
     'DEFAULT_THROTTLE_RATES': {
         'anon': '30/hour',
@@ -291,7 +553,7 @@ SIMPLE_JWT = {
     'BLACKLIST_AFTER_ROTATION': True,
     'UPDATE_LAST_LOGIN': False,
     'CHECK_REVOKE_TOKEN': True,
-    'SIGNING_KEY': config('JWT_SIGNING_KEY', default=SECRET_KEY),
+    'SIGNING_KEY': JWT_SIGNING_KEY,
 }
 
 SPECTACULAR_SETTINGS = {
