@@ -2,6 +2,7 @@ import secrets
 from datetime import timedelta
 
 from django.contrib.auth import get_user_model
+from django.contrib.auth.hashers import check_password, make_password
 from django.core.mail import send_mail
 from django.db import transaction
 from django.utils import timezone
@@ -19,7 +20,8 @@ def send_registration_otp(user, mailer=None):
     code = f'{secrets.randbelow(900000) + 100000}'
     EmailOTP.objects.create(
         user=user,
-        code=code,
+        code='',
+        code_hash=make_password(code),
         purpose=EmailOTP.Purpose.REGISTRATION,
         expires_at=timezone.now() + timedelta(minutes=10),
     )
@@ -43,7 +45,7 @@ def verify_registration_otp(user, code):
     ).first()
     if not otp or otp.failed_attempts >= 5:
         return False
-    if not secrets.compare_digest(otp.code, str(code)):
+    if not otp.code_hash or not check_password(str(code), otp.code_hash):
         otp.failed_attempts += 1
         if otp.failed_attempts >= 5:
             otp.is_used = True

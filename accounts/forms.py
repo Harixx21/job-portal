@@ -22,6 +22,7 @@ class RoleLoginForm(forms.Form):
     error_messages = {
         'invalid_login': 'Invalid username/email or password.',
         'inactive': 'Your account is inactive. Please contact the administrator.',
+        'unverified': 'Please complete Gmail OTP verification before logging in.',
         'role_mismatch': 'This account is not authorized for the selected login type.',
         'admin_forbidden': 'This account is not authorized for the selected login type.',
     }
@@ -49,10 +50,14 @@ class RoleLoginForm(forms.Form):
             if self.user_cache is None:
                 inactive_user = CustomUser.objects.filter(Q(username__iexact=login_identifier) | Q(email__iexact=login_identifier), is_active=False).first()
                 if inactive_user and inactive_user.check_password(password):
+                    if not inactive_user.is_email_verified:
+                        raise forms.ValidationError(self.error_messages['unverified'])
                     raise forms.ValidationError(self.error_messages['inactive'])
                 raise forms.ValidationError(self.error_messages['invalid_login'])
             if not self.user_cache.is_active:
                 raise forms.ValidationError(self.error_messages['inactive'])
+            if not self.user_cache.is_email_verified and not self.user_cache.is_platform_admin:
+                raise forms.ValidationError(self.error_messages['unverified'])
             if self.user_cache.role != selected_role:
                 raise forms.ValidationError(self.error_messages['role_mismatch'])
             if selected_role == CustomUser.Roles.ADMIN and not self.user_cache.is_admin_user:
@@ -64,11 +69,27 @@ class RoleLoginForm(forms.Form):
 
 
 class BaseRegistrationForm(UserCreationForm):
+    full_name = forms.CharField(max_length=150)
     email = forms.EmailField()
+    phone_number = forms.CharField(max_length=20)
+    terms_accepted = forms.BooleanField(
+        required=True,
+        label='I agree to the Terms and Conditions',
+        error_messages={'required': 'You must accept the Terms and Conditions to create an account.'},
+    )
 
     class Meta:
         model = CustomUser
         fields = ['username', 'email', 'phone_number', 'password1', 'password2']
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['full_name'].widget.attrs.update({'placeholder': 'Enter your full name', 'autocomplete': 'name'})
+        self.fields['username'].widget.attrs.update({'placeholder': 'Choose a username', 'autocomplete': 'username'})
+        self.fields['email'].widget.attrs.update({'placeholder': 'Enter your email address', 'autocomplete': 'email'})
+        self.fields['phone_number'].widget.attrs.update({'placeholder': 'Enter your phone number', 'autocomplete': 'tel'})
+        self.fields['password1'].widget.attrs.update({'placeholder': 'Create a strong password', 'autocomplete': 'new-password'})
+        self.fields['password2'].widget.attrs.update({'placeholder': 'Confirm your password', 'autocomplete': 'new-password'})
 
     def clean_email(self):
         email = self.cleaned_data['email'].strip().lower()
@@ -81,20 +102,35 @@ class JobSeekerRegistrationForm(BaseRegistrationForm):
     def save(self, commit=True):
         user = super().save(commit=False)
         user.role = CustomUser.Roles.EMPLOYEE
+        user.first_name = self.cleaned_data['full_name']
         user.email = self.cleaned_data['email']
         user.is_active = False
         user.is_email_verified = False
         if commit:
             with transaction.atomic():
                 user.save()
-                JobSeekerProfile.objects.create(user=user, full_name=user.get_full_name() or user.username, phone_number=user.phone_number)
+                JobSeekerProfile.objects.create(
+                    user=user,
+                    full_name=self.cleaned_data['full_name'],
+                    phone_number=user.phone_number,
+                )
         return user
 
 
 class RecruiterRegistrationForm(BaseRegistrationForm):
+    company_name = forms.CharField(max_length=180)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['company_name'].widget.attrs.update({
+            'placeholder': 'Enter your company name',
+            'autocomplete': 'organization',
+        })
+
     def save(self, commit=True):
         user = super().save(commit=False)
         user.role = CustomUser.Roles.HR
+        user.first_name = self.cleaned_data['full_name']
         user.email = self.cleaned_data['email']
         user.is_active = False
         user.is_email_verified = False
@@ -103,7 +139,12 @@ class RecruiterRegistrationForm(BaseRegistrationForm):
         if commit:
             with transaction.atomic():
                 user.save()
-                RecruiterProfile.objects.create(user=user, full_name=user.get_full_name() or user.username, phone_number=user.phone_number)
+                RecruiterProfile.objects.create(
+                    user=user,
+                    full_name=self.cleaned_data['full_name'],
+                    phone_number=user.phone_number,
+                    company_name=self.cleaned_data['company_name'],
+                )
         return user
 
 

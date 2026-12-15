@@ -43,6 +43,40 @@ form p input:focus, form p select:focus, form p textarea:focus, .form-control:fo
   border-color: var(--primary);
   box-shadow: 0 0 0 4px rgba(22,119,255,.12);
 }
+.field-group { margin-bottom: 16px; }
+.field-group label { display: block; }
+.password-field { position: relative; }
+.password-field input { padding-right: 48px; }
+.password-field button {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted-text);
+}
+.password-field button:hover { color: var(--primary); background: #EFF6FF; }
+.terms-field {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+  margin: 18px 0;
+  font-size: 14px;
+}
+.terms-field input {
+  width: 18px;
+  min-height: 18px;
+  height: 18px;
+  margin-top: 2px;
+}
+.terms-field label { margin: 0; }
 .helptext, .errorlist { font-size: 13px; line-height: 1.45; }
 .helptext { display: block; margin-top: 6px; color: var(--muted-text); }
 .errorlist { color: var(--danger); list-style: none; padding: 0; margin: 6px 0; }

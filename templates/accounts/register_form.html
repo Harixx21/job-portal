@@ -1,8 +1,54 @@
 {% extends 'base.html' %}
+{% load static %}
 {% block title %}{{ title }} · JobConnect{% endblock %}
 {% block shell %}
 <main class="auth-shell">
   <section class="auth-story"><a class="brand text-white" href="{% url 'home' %}">{% include 'components/brand_logo.html' with light=True logo_class='auth-logo' %}</a><div><span class="eyebrow">Guided onboarding</span><h1>{{ title }}</h1><p>Your account is the first step. Complete your profile after registration to unlock the full dashboard.</p></div><p>Profile quality improves matching and recruiter confidence.</p></section>
-  <section class="auth-card"><div class="form-card"><h1>{{ title }}</h1><div class="step-indicator"><span></span><span></span><span></span><span></span></div><form method="post" data-step-form>{% csrf_token %}{% if form.non_field_errors %}<div class="login-error">{{ form.non_field_errors }}</div>{% endif %}{{ form.as_p }}<button class="btn btn-primary w-100">Create account</button></form></div></section>
+  <section class="auth-card">
+    {% include 'components/alert_messages.html' %}
+    <div class="form-card">
+      <h1>{{ title }}</h1>
+      <p class="lead-muted">Create your account, verify your Gmail and then sign in.</p>
+      <div class="step-indicator" aria-label="Registration progress"><span></span><span></span><span></span><span></span></div>
+      <form method="post" data-step-form data-auth-submit>
+        {% csrf_token %}
+        {% if form.non_field_errors %}
+          <div class="login-error">{{ form.non_field_errors }}</div>
+        {% endif %}
+        {% for field in form %}
+          {% if field.name == 'terms_accepted' %}
+            <div class="terms-field">
+              {{ field }} {{ field.label_tag }}
+              {{ field.errors }}
+            </div>
+          {% elif field.name == 'password1' or field.name == 'password2' %}
+            <div class="field-group">
+              {{ field.label_tag }}
+              <div class="password-field">
+                {{ field }}
+                <button type="button" data-password-toggle aria-label="Show password"><i class="bi bi-eye"></i></button>
+              </div>
+              {% if field.help_text %}<small class="helptext">{{ field.help_text }}</small>{% endif %}
+              {{ field.errors }}
+            </div>
+          {% else %}
+            <div class="field-group">
+              {{ field.label_tag }}
+              {{ field }}
+              {% if field.help_text %}<small class="helptext">{{ field.help_text }}</small>{% endif %}
+              {{ field.errors }}
+            </div>
+          {% endif %}
+        {% endfor %}
+        <button class="btn btn-primary w-100" type="submit"><span>Create account</span></button>
+      </form>
+      <a class="d-block mt-3 text-center" href="{% url 'accounts:login' %}">Already have an account?</a>
+    </div>
+  </section>
 </main>
+{% endblock %}
+{% block scripts %}
+  {{ block.super }}
+  <script src="{% static 'js/password-toggle.js' %}"></script>
+  <script src="{% static 'js/form-steps.js' %}"></script>
 {% endblock %}

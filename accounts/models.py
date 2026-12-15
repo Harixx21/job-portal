@@ -301,6 +301,7 @@ class EmailOTP(models.Model):
 
     user = models.ForeignKey(CustomUser, on_delete=models.CASCADE, related_name='email_otps')
     code = models.CharField(max_length=6)
+    code_hash = models.CharField(max_length=128, blank=True)
     purpose = models.CharField(max_length=30, choices=Purpose.choices, default=Purpose.REGISTRATION)
     is_used = models.BooleanField(default=False)
     failed_attempts = models.PositiveSmallIntegerField(default=0)

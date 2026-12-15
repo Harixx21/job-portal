@@ -21,7 +21,7 @@
         {{ form.as_p }}
         <button class="btn btn-primary w-100">Verify and Continue</button>
       </form>
-      <form method="post" action="{% url 'accounts:resend_registration_otp' account.pk %}" class="mt-3">
+      <form method="post" action="{% url 'accounts:resend_registration_otp' account.pk %}" class="mt-3" data-auth-submit>
         {% csrf_token %}
         <button class="btn btn-outline-secondary w-100">Resend OTP</button>
       </form>

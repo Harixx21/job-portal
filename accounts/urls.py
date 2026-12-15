@@ -17,6 +17,7 @@ urlpatterns = [
     path('verify-email/', views.verify_email, name='verify_email'),
     path('password-reset/', views.UserPasswordResetView.as_view(), name='password_reset'),
     path('password-reset/<uidb64>/<token>/', views.UserPasswordResetConfirmView.as_view(), name='password_reset_confirm'),
+    path('password-reset/complete/', views.password_reset_complete, name='password_reset_complete'),
     path('password-change/', views.UserPasswordChangeView.as_view(), name='password_change'),
     path('profile/job-seeker/', views.jobseeker_profile, name='jobseeker_profile'),
     path('profile/<int:profile_id>/resume/', views.download_profile_resume, name='download_profile_resume'),

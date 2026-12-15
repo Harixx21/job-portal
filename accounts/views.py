@@ -3,11 +3,13 @@ import smtplib
 import socket
 import traceback
 from datetime import timedelta
+from functools import wraps
 
 from django.contrib import messages
-from django.contrib.auth import login, logout
+from django.contrib.auth import logout
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import LoginView, LogoutView, PasswordChangeView, PasswordResetConfirmView, PasswordResetView
+from django.core.cache import cache
 from django.core.mail import send_mail
 from django.db import IntegrityError
 from django.http import FileResponse, Http404
@@ -66,6 +68,35 @@ def role_required(*roles):
     return decorator
 
 
+def is_approved_hr(user):
+    return (
+        user.is_authenticated
+        and user.role == CustomUser.Roles.HR
+        and user.is_active
+        and user.is_email_verified
+        and user.is_recruiter_verified
+        and RecruiterProfile.objects.filter(
+            user=user,
+            is_approved=True,
+            company__is_approved=True,
+        ).exists()
+    )
+
+
+def approved_hr_required(view_func):
+    @role_required(CustomUser.Roles.HR)
+    @wraps(view_func)
+    def wrapper(request, *args, **kwargs):
+        if not is_approved_hr(request.user):
+            messages.error(
+                request,
+                'Your HR account must be approved before managing assessments or accessing candidate records.',
+            )
+            return redirect('hr:approval_pending')
+        return view_func(request, *args, **kwargs)
+    return wrapper
+
+
 def employee_required(view_func):
     return role_required(CustomUser.Roles.EMPLOYEE)(view_func)
 
@@ -90,6 +121,13 @@ def admin_required(view_func):
 class RoleLoginView(LoginView):
     template_name = 'accounts/login.html'
     authentication_form = RoleLoginForm
+
+    def dispatch(self, request, *args, **kwargs):
+        try:
+            return super().dispatch(request, *args, **kwargs)
+        except Exception as error:
+            _log_safe_exception('Login request failed', error)
+            raise
 
     def get_success_url(self):
         target = role_redirect_url(self.request.user)
@@ -136,7 +174,7 @@ class UserPasswordResetView(PasswordResetView):
 @method_decorator(rate_limit('password-reset-confirm', 10, 3600), name='dispatch')
 class UserPasswordResetConfirmView(PasswordResetConfirmView):
     template_name = 'accounts/password_reset_confirm.html'
-    success_url = reverse_lazy('accounts:login')
+    success_url = reverse_lazy('accounts:password_reset_complete')
 
 
 class UserPasswordChangeView(PasswordChangeView):
@@ -146,6 +184,10 @@ class UserPasswordChangeView(PasswordChangeView):
 
 def register(request):
     return render(request, 'accounts/register.html')
+
+
+def password_reset_complete(request):
+    return render(request, 'accounts/password_reset_complete.html')
 
 
 def send_registration_otp(user):
@@ -170,36 +212,66 @@ def _log_safe_exception(context_label, error):
     )
 
 
+def _safe_set_otp_cooldown(user_id):
+    try:
+        cache.set(f'otp-resend-cooldown:{user_id}', True, timeout=60)
+    except Exception as error:
+        logger.warning(
+            'Unable to store OTP resend cooldown for user id %s; exception_type=%s',
+            user_id,
+            type(error).__name__,
+        )
+
+
+def _safe_get_otp_cooldown(user_id):
+    try:
+        return bool(cache.get(f'otp-resend-cooldown:{user_id}'))
+    except Exception as error:
+        logger.warning(
+            'Unable to read OTP resend cooldown for user id %s; exception_type=%s',
+            user_id,
+            type(error).__name__,
+        )
+        return False
+
+
 def _register_account(request, form_class, title, success_message):
     form = form_class(request.POST or None)
-    if request.method == 'POST' and form.is_valid():
+    if request.method == 'POST':
         try:
-            user = form.save()
-        except IntegrityError:
-            form.add_error(None, 'An account with this username or email already exists.')
+            is_valid = form.is_valid()
         except Exception as error:
-            _log_safe_exception('Registration account creation failed', error)
+            _log_safe_exception('Registration form validation failed', error)
             raise
-        else:
+        if is_valid:
             try:
-                send_registration_otp(user)
-            except (smtplib.SMTPException, OSError, socket.timeout) as error:
-                logger.error(
-                    'Registration OTP delivery failed for user id %s; exception_type=%s',
-                    user.pk,
-                    type(error).__name__,
-                )
-                messages.error(
-                    request,
-                    'Your account was created but the verification email could not be sent. '
-                    'Use resend OTP after checking your email settings.',
-                )
+                user = form.save()
+            except IntegrityError:
+                form.add_error(None, 'An account with this username or email already exists.')
             except Exception as error:
-                _log_safe_exception('Registration OTP processing failed', error)
+                _log_safe_exception('Registration account creation failed', error)
                 raise
             else:
-                messages.success(request, success_message)
-            return redirect_to_otp(user)
+                try:
+                    send_registration_otp(user)
+                except (smtplib.SMTPException, OSError, socket.timeout, ValueError) as error:
+                    logger.error(
+                        'Registration OTP delivery failed for user id %s; exception_type=%s',
+                        user.pk,
+                        type(error).__name__,
+                    )
+                    messages.error(
+                        request,
+                        'Your account was created but the verification email could not be sent. '
+                        'Use resend OTP after checking your email settings.',
+                    )
+                except Exception as error:
+                    _log_safe_exception('Registration OTP processing failed', error)
+                    raise
+                else:
+                    messages.success(request, success_message)
+                _safe_set_otp_cooldown(user.pk)
+                return redirect_to_otp(user)
     return render(request, 'accounts/register_form.html', {'form': form, 'title': title})
 
 
@@ -228,6 +300,9 @@ def resend_registration_otp(request, user_id):
     user = get_object_or_404(CustomUser, pk=user_id, is_email_verified=False, is_active=False)
     if request.method != 'POST':
         return redirect('accounts:verify_registration_otp', user_id=user.pk)
+    if _safe_get_otp_cooldown(user.pk):
+        messages.error(request, 'Please wait before requesting another verification code.')
+        return redirect('accounts:verify_registration_otp', user_id=user.pk)
     recent_otp_count = EmailOTP.objects.filter(
         user=user,
         purpose=EmailOTP.Purpose.REGISTRATION,
@@ -238,7 +313,7 @@ def resend_registration_otp(request, user_id):
         return redirect('accounts:verify_registration_otp', user_id=user.pk)
     try:
         send_registration_otp(user)
-    except (smtplib.SMTPException, OSError, socket.timeout) as error:
+    except (smtplib.SMTPException, OSError, socket.timeout, ValueError) as error:
         logger.error(
             'Registration OTP resend failed for user id %s; exception_type=%s',
             user.pk,
@@ -247,6 +322,7 @@ def resend_registration_otp(request, user_id):
         messages.error(request, 'The verification email could not be sent. Please check the email service configuration and try again.')
     else:
         messages.success(request, 'A new verification OTP was sent to your email.')
+    _safe_set_otp_cooldown(user.pk)
     return redirect('accounts:verify_registration_otp', user_id=user.pk)
 
 
@@ -255,15 +331,19 @@ def verify_registration_otp(request, user_id):
     user = get_object_or_404(CustomUser, pk=user_id, is_email_verified=False)
     form = EmailOTPVerificationForm(request.POST or None)
     if request.method == 'POST' and form.is_valid():
-        if not verify_registration_otp_code(user, form.cleaned_data['code']):
+        try:
+            verified = verify_registration_otp_code(user, form.cleaned_data['code'])
+        except Exception as error:
+            _log_safe_exception('OTP verification failed', error)
+            raise
+        if not verified:
             form.add_error('code', 'Invalid or expired OTP.')
         else:
-            login(request, user, backend='accounts.backends.EmailOrUsernameBackend')
             if user.is_hr:
-                messages.success(request, 'Email verified. Admin approval is required before HR tools unlock.')
+                messages.success(request, 'Gmail verified. Admin approval is required before HR tools unlock. Please log in.')
             else:
-                messages.success(request, 'Email verified. Complete your profile to improve job recommendations.')
-            return redirect(role_redirect_url(user))
+                messages.success(request, 'Gmail verified successfully. Please log in to continue.')
+            return redirect('accounts:login')
     return render(request, 'accounts/verify_otp.html', {'form': form, 'account': user})
 
 
@@ -310,7 +390,7 @@ def jobseeker_profile(request):
 def download_profile_resume(request, profile_id):
     profile = get_object_or_404(JobSeekerProfile, pk=profile_id)
     permitted = request.user == profile.user or request.user.is_platform_admin
-    if request.user.is_hr and not permitted:
+    if request.user.is_hr and not permitted and is_approved_hr(request.user):
         from applications.models import JobApplication
 
         permitted = JobApplication.objects.filter(

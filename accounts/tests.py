@@ -7,11 +7,16 @@ from unittest.mock import MagicMock, patch
 
 from django.core.exceptions import ImproperlyConfigured
 from django.core.management import call_command, CommandError
+from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.cache import cache
+from django.contrib.auth.hashers import make_password
 from django.db import IntegrityError, OperationalError
+from django.http import HttpResponse
+from django.middleware.security import SecurityMiddleware
 from django.test import TestCase
 from django.test import override_settings
+from django.test import RequestFactory
 
 from JobConnect import settings as jobconnect_settings
 from django.urls import reverse
@@ -36,6 +41,7 @@ class HireConnectTests(TestCase):
             email='employee@example.com',
             password=self.password,
             role=CustomUser.Roles.EMPLOYEE,
+            is_email_verified=True,
         )
         self.employee_profile = JobSeekerProfile.objects.create(user=self.employee, full_name='Employee One')
         self.employee_profile.skills.add(self.skill)
@@ -46,6 +52,7 @@ class HireConnectTests(TestCase):
             role=CustomUser.Roles.HR,
             is_recruiter_verified=True,
             is_verified=True,
+            is_email_verified=True,
         )
         self.hr_profile = RecruiterProfile.objects.create(user=self.hr, full_name='HR One', is_verified=True, is_approved=True)
         self.company = Company.objects.create(recruiter=self.hr_profile, name='Acme', description='Great company', city='Remote', country='USA', is_approved=True, is_verified=True)
@@ -87,21 +94,26 @@ class HireConnectTests(TestCase):
 
     def test_user_registration_prevents_duplicate_email(self):
         response = self.client.post(reverse('accounts:register_jobseeker'), {
+            'full_name': 'New Employee',
             'username': 'new',
             'email': 'employee@example.com',
-            'phone_number': '',
+            'phone_number': '9999999999',
             'password1': self.password,
             'password2': self.password,
+            'terms_accepted': 'on',
         })
         self.assertContains(response, 'already exists')
 
     def test_user_registration_prevents_case_insensitive_duplicate_email(self):
         response = self.client.post(reverse('accounts:register_recruiter'), {
+            'full_name': 'New HR',
             'username': 'newhrcase',
             'email': 'HR@EXAMPLE.COM',
             'phone_number': '9999999998',
+            'company_name': 'Case Co',
             'password1': self.password,
             'password2': self.password,
+            'terms_accepted': 'on',
         })
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'already exists')
@@ -111,79 +123,47 @@ class HireConnectTests(TestCase):
         with patch('accounts.forms.JobSeekerProfile.objects.create', side_effect=OperationalError('profile write failed')):
             with self.assertLogs('accounts.views', level='ERROR') as captured:
                 response = self.client.post(reverse('accounts:register_jobseeker'), {
+                    'full_name': 'Rollback User',
                     'username': 'rollbackuser',
                     'email': 'rollbackuser@example.com',
                     'phone_number': '9999999997',
                     'password1': self.password,
                     'password2': self.password,
+                    'terms_accepted': 'on',
                 })
         self.assertEqual(response.status_code, 500)
         self.assertFalse(CustomUser.objects.filter(username='rollbackuser').exists())
         self.assertIn('OperationalError', '\n'.join(captured.output))
         self.assertNotIn('rollbackuser@example.com', '\n'.join(captured.output))
 
+    def test_registration_succeeds_even_if_cooldown_cache_write_fails(self):
+        with patch('accounts.views.cache.set', side_effect=OSError('redis unavailable')):
+            response = self.client.post(reverse('accounts:register_jobseeker'), {
+                'full_name': 'Cache Fallback User',
+                'username': 'cachefallback',
+                'email': 'cachefallback@example.com',
+                'phone_number': '9999999995',
+                'password1': self.password,
+                'password2': self.password,
+                'terms_accepted': 'on',
+            })
+        user = CustomUser.objects.get(username='cachefallback')
+        self.assertRedirects(response, reverse('accounts:verify_registration_otp', args=[user.pk]))
+        self.assertFalse(user.is_active)
+
     def test_registration_handles_concurrent_integrity_error_cleanly(self):
         with patch('accounts.forms.JobSeekerRegistrationForm.save', side_effect=IntegrityError('duplicate')):
             response = self.client.post(reverse('accounts:register_jobseeker'), {
+                'full_name': 'Race User',
                 'username': 'raceuser',
                 'email': 'raceuser@example.com',
                 'phone_number': '9999999994',
                 'password1': self.password,
                 'password2': self.password,
+                'terms_accepted': 'on',
             })
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'already exists')
-
-    @override_settings(DEBUG=False, SECURE_SSL_REDIRECT=False)
-    def test_newly_registered_employee_and_hr_can_login_with_debug_false(self):
-        emp_reg = self.client.post(reverse('accounts:register_employee'), {
-            'username': 'freshemployee',
-            'email': 'freshemployee@example.com',
-            'phone_number': '9999999901',
-            'password1': self.password,
-            'password2': self.password,
-        })
-        emp_user = CustomUser.objects.get(email='freshemployee@example.com')
-        self.assertRedirects(emp_reg, reverse('accounts:verify_registration_otp', args=[emp_user.pk]))
-        emp_otp = EmailOTP.objects.get(user=emp_user, is_used=False)
-        self.client.post(reverse('accounts:verify_registration_otp', args=[emp_user.pk]), {'code': emp_otp.code})
-        self.client.logout()
-        emp_login = self.client.post(
-            reverse('accounts:login'),
-            {
-                'login_identifier': 'freshemployee@example.com',
-                'password': self.password,
-                'selected_role': CustomUser.Roles.EMPLOYEE,
-            },
-            follow=True,
-        )
-        self.assertRedirects(emp_login, reverse('employee:dashboard'))
-        self.assertEqual(emp_login.status_code, 200)
-        self.client.logout()
-
-        hr_reg = self.client.post(reverse('accounts:register_recruiter'), {
-            'username': 'freshhr',
-            'email': 'freshhr@example.com',
-            'phone_number': '9999999902',
-            'password1': self.password,
-            'password2': self.password,
-        })
-        hr_user = CustomUser.objects.get(email='freshhr@example.com')
-        self.assertRedirects(hr_reg, reverse('accounts:verify_registration_otp', args=[hr_user.pk]))
-        hr_otp = EmailOTP.objects.get(user=hr_user, is_used=False)
-        self.client.post(reverse('accounts:verify_registration_otp', args=[hr_user.pk]), {'code': hr_otp.code})
-        self.client.logout()
-        hr_login = self.client.post(
-            reverse('accounts:login'),
-            {
-                'login_identifier': 'freshhr@example.com',
-                'password': self.password,
-                'selected_role': CustomUser.Roles.HR,
-            },
-            follow=True,
-        )
-        self.assertRedirects(hr_login, reverse('hr:approval_pending'))
-        self.assertEqual(hr_login.status_code, 200)
 
     def test_admin_login_using_admin_tab(self):
         response = self.login_post('admin@example.com', role=CustomUser.Roles.ADMIN)
@@ -217,6 +197,26 @@ class HireConnectTests(TestCase):
         response = self.login_post('employee@example.com', password='wrong-password', role=CustomUser.Roles.EMPLOYEE)
         self.assertContains(response, 'Invalid username/email or password.')
 
+    def test_login_database_failure_logs_context_without_credentials(self):
+        private_email = 'private-login@example.test'
+        private_password = 'private-password-marker'
+        self.client.raise_request_exception = False
+        with patch(
+            'accounts.forms.authenticate',
+            side_effect=OperationalError('{} {}'.format(private_email, private_password)),
+        ):
+            with self.assertLogs('accounts.views', level='ERROR') as captured:
+                response = self.client.post(reverse('accounts:login'), {
+                    'login_identifier': private_email,
+                    'password': private_password,
+                    'selected_role': CustomUser.Roles.ADMIN,
+                })
+
+        self.assertEqual(response.status_code, 500)
+        self.assertIn('OperationalError', '\n'.join(captured.output))
+        self.assertNotIn(private_email, '\n'.join(captured.output))
+        self.assertNotIn(private_password, '\n'.join(captured.output))
+
     def test_backend_database_failure_logs_context_without_credentials(self):
         private_email = 'private-backend@example.test'
         private_password = 'private-backend-password'
@@ -244,8 +244,34 @@ class HireConnectTests(TestCase):
         response = self.login_post('employee@example.com', role=CustomUser.Roles.EMPLOYEE)
         self.assertContains(response, 'Your account is inactive. Please contact the administrator.')
 
+    def test_unverified_account_is_blocked_before_otp_verification(self):
+        self.employee.is_active = False
+        self.employee.is_email_verified = False
+        self.employee.save(update_fields=['is_active', 'is_email_verified'])
+        response = self.login_post('employee@example.com', role=CustomUser.Roles.EMPLOYEE)
+        self.assertContains(response, 'Please complete Gmail OTP verification before logging in.')
+
+    @patch('accounts.views.send_mail')
+    def test_resend_otp_enforces_cooldown(self, send_mail):
+        user = CustomUser.objects.create_user(
+            username='cooldown', email='cooldown@example.com', password=self.password,
+            role=CustomUser.Roles.EMPLOYEE, is_active=False, is_email_verified=False,
+        )
+        url = reverse('accounts:resend_registration_otp', args=[user.pk])
+        first = self.client.post(url)
+        self.assertRedirects(first, reverse('accounts:verify_registration_otp', args=[user.pk]))
+        second = self.client.post(url)
+        self.assertRedirects(second, reverse('accounts:verify_registration_otp', args=[user.pk]))
+        send_mail.assert_called_once()
+
     def test_hr_approval_pending_redirect(self):
-        pending = CustomUser.objects.create_user(username='pendinghr', email='pendinghr@example.com', password=self.password, role=CustomUser.Roles.HR)
+        pending = CustomUser.objects.create_user(
+            username='pendinghr',
+            email='pendinghr@example.com',
+            password=self.password,
+            role=CustomUser.Roles.HR,
+            is_email_verified=True,
+        )
         RecruiterProfile.objects.create(user=pending, full_name='Pending HR')
         response = self.login_post('pendinghr@example.com', role=CustomUser.Roles.HR)
         self.assertRedirects(response, reverse('hr:approval_pending'))
@@ -290,6 +316,194 @@ class HireConnectTests(TestCase):
         )
         self.assertRedirects(response, reverse('portal_admin:dashboard'))
         self.assertEqual(response.status_code, 200)
+
+    @override_settings(DEBUG=False, SECURE_SSL_REDIRECT=False)
+    def test_newly_registered_employee_and_hr_can_login_with_debug_false(self):
+        with patch('accounts.services.secrets.randbelow', return_value=0):
+            emp_reg = self.client.post(reverse('accounts:register_employee'), {
+                'full_name': 'Fresh Employee',
+                'username': 'freshemployee',
+                'email': 'freshemployee@example.com',
+                'phone_number': '9999999901',
+                'password1': self.password,
+                'password2': self.password,
+                'terms_accepted': 'on',
+            })
+        emp_user = CustomUser.objects.get(email='freshemployee@example.com')
+        self.assertRedirects(emp_reg, reverse('accounts:verify_registration_otp', args=[emp_user.pk]))
+        self.client.post(reverse('accounts:verify_registration_otp', args=[emp_user.pk]), {'code': '100000'})
+        emp_login = self.client.post(
+            reverse('accounts:login'),
+            {
+                'login_identifier': 'freshemployee@example.com',
+                'password': self.password,
+                'selected_role': CustomUser.Roles.EMPLOYEE,
+            },
+            follow=True,
+        )
+        self.assertRedirects(emp_login, reverse('employee:dashboard'))
+        self.assertEqual(emp_login.status_code, 200)
+        self.client.logout()
+
+        with patch('accounts.services.secrets.randbelow', return_value=0):
+            hr_reg = self.client.post(reverse('accounts:register_recruiter'), {
+                'full_name': 'Fresh HR',
+                'username': 'freshhr',
+                'email': 'freshhr@example.com',
+                'phone_number': '9999999902',
+                'company_name': 'Fresh Co',
+                'password1': self.password,
+                'password2': self.password,
+                'terms_accepted': 'on',
+            })
+        hr_user = CustomUser.objects.get(email='freshhr@example.com')
+        self.assertRedirects(hr_reg, reverse('accounts:verify_registration_otp', args=[hr_user.pk]))
+        self.client.post(reverse('accounts:verify_registration_otp', args=[hr_user.pk]), {'code': '100000'})
+        hr_login = self.client.post(
+            reverse('accounts:login'),
+            {
+                'login_identifier': 'freshhr@example.com',
+                'password': self.password,
+                'selected_role': CustomUser.Roles.HR,
+            },
+            follow=True,
+        )
+        self.assertRedirects(hr_login, reverse('hr:approval_pending'))
+        self.assertEqual(hr_login.status_code, 200)
+
+    def test_registration_validation_errors_for_duplicate_username_invalid_email_and_passwords(self):
+        dup_username = self.client.post(reverse('accounts:register_employee'), {
+            'full_name': 'Dup User',
+            'username': 'employee',
+            'email': 'unique1@example.com',
+            'phone_number': '9999999903',
+            'password1': self.password,
+            'password2': self.password,
+            'terms_accepted': 'on',
+        })
+        self.assertEqual(dup_username.status_code, 200)
+        self.assertContains(dup_username, 'already exists')
+
+        bad_email = self.client.post(reverse('accounts:register_employee'), {
+            'full_name': 'Bad Email',
+            'username': 'bademailuser',
+            'email': 'not-an-email',
+            'phone_number': '9999999904',
+            'password1': self.password,
+            'password2': self.password,
+            'terms_accepted': 'on',
+        })
+        self.assertEqual(bad_email.status_code, 200)
+        self.assertContains(bad_email, 'Enter a valid email address')
+
+        weak_pw = self.client.post(reverse('accounts:register_employee'), {
+            'full_name': 'Weak PW',
+            'username': 'weakpwuser',
+            'email': 'weakpw@example.com',
+            'phone_number': '9999999905',
+            'password1': '12345',
+            'password2': '12345',
+            'terms_accepted': 'on',
+        })
+        self.assertEqual(weak_pw.status_code, 200)
+        self.assertContains(weak_pw, 'too short')
+
+        mismatch_pw = self.client.post(reverse('accounts:register_employee'), {
+            'full_name': 'Mismatch PW',
+            'username': 'mismatchuser',
+            'email': 'mismatch@example.com',
+            'phone_number': '9999999906',
+            'password1': self.password,
+            'password2': 'DifferentPass!999',
+            'terms_accepted': 'on',
+        })
+        self.assertEqual(mismatch_pw.status_code, 200)
+        self.assertContains(mismatch_pw, 'didn’t match')
+
+    @override_settings(
+        DEBUG=False,
+        IS_RENDER=True,
+        SECURE_SSL_REDIRECT=True,
+        SECURE_PROXY_SSL_HEADER=('HTTP_X_FORWARDED_PROTO', 'https'),
+    )
+    def test_registration_with_render_proxy_and_debug_false(self):
+        response = self.client.post(
+            reverse('accounts:register_employee'),
+            {
+                'full_name': 'Render Proxy',
+                'username': 'renderproxyemp',
+                'email': 'renderproxyemp@example.com',
+                'phone_number': '9999999907',
+                'password1': self.password,
+                'password2': self.password,
+                'terms_accepted': 'on',
+            },
+            HTTP_X_FORWARDED_PROTO='https',
+            HTTP_X_FORWARDED_FOR='203.0.113.25',
+        )
+        user = CustomUser.objects.get(username='renderproxyemp')
+        self.assertRedirects(response, reverse('accounts:verify_registration_otp', args=[user.pk]), fetch_redirect_response=False)
+
+    def test_registration_handles_smtp_auth_timeout_and_header_errors_safely(self):
+        for idx, exc in enumerate([
+            smtplib.SMTPAuthenticationError(535, b'Auth failed'),
+            TimeoutError('smtp timed out'),
+            ValueError('invalid header'),
+        ], start=1):
+            with patch('accounts.views.send_mail', side_effect=exc):
+                with self.assertLogs('accounts.views', level='ERROR') as captured:
+                    response = self.client.post(reverse('accounts:register_employee'), {
+                        'full_name': f'SMTP Err {idx}',
+                        'username': f'smtperr{idx}',
+                        'email': f'smtperr{idx}@example.com',
+                        'phone_number': f'999999991{idx}',
+                        'password1': self.password,
+                        'password2': self.password,
+                        'terms_accepted': 'on',
+                    })
+            user = CustomUser.objects.get(username=f'smtperr{idx}')
+            self.assertRedirects(response, reverse('accounts:verify_registration_otp', args=[user.pk]))
+            self.assertFalse(user.is_active)
+            self.assertFalse(user.is_email_verified)
+            self.assertIn(type(exc).__name__, '\n'.join(captured.output))
+
+    @patch('accounts.rate_limits.cache.add', side_effect=ConnectionError('redis unavailable'))
+    def test_registration_returns_503_when_redis_unavailable_without_creating_user(self, _mock_add):
+        response = self.client.post(reverse('accounts:register_employee'), {
+            'full_name': 'Redis Down',
+            'username': 'redisdownuser',
+            'email': 'redisdownuser@example.com',
+            'phone_number': '9999999919',
+            'password1': self.password,
+            'password2': self.password,
+            'terms_accepted': 'on',
+        })
+        self.assertEqual(response.status_code, 503)
+        self.assertFalse(CustomUser.objects.filter(username='redisdownuser').exists())
+
+    def test_registration_form_validation_database_failure_logs_safely(self):
+        private_email = 'private-reg@example.test'
+        private_password = 'PrivateRegPassword!99'
+        self.client.raise_request_exception = False
+        with patch(
+            'accounts.forms.CustomUser.objects.filter',
+            side_effect=OperationalError(f'{private_email} {private_password}'),
+        ):
+            with self.assertLogs('accounts.views', level='ERROR') as captured:
+                response = self.client.post(reverse('accounts:register_employee'), {
+                    'full_name': 'DB Fail',
+                    'username': 'dbfailreg',
+                    'email': private_email,
+                    'phone_number': '9999999920',
+                    'password1': private_password,
+                    'password2': private_password,
+                    'terms_accepted': 'on',
+                })
+        self.assertEqual(response.status_code, 500)
+        logs = '\n'.join(captured.output)
+        self.assertIn('OperationalError', logs)
+        self.assertNotIn(private_email, logs)
+        self.assertNotIn(private_password, logs)
 
     def test_admin_dashboard_handles_null_monthly_user_created_at(self):
         self.client.login(username='adminuser', password=self.password)
@@ -574,30 +788,258 @@ class HireConnectTests(TestCase):
         )
         self.assertEqual(backend, 'django.core.mail.backends.console.EmailBackend')
 
+    def test_production_email_backend_requires_gmail_smtp_configuration(self):
+        with self.assertRaises(ImproperlyConfigured) as error:
+            jobconnect_settings.resolve_email_backend(deployment_env='production')
+        self.assertIn('EMAIL_HOST_PASSWORD', str(error.exception))
+        self.assertNotIn('app-password', str(error.exception))
+
+        backend = jobconnect_settings.resolve_email_backend(
+            email_backend='django.core.mail.backends.smtp.EmailBackend',
+            email_host_user='jobconnect@example.test',
+            email_host_password='test-only-placeholder',
+            deployment_env='production',
+            email_host='smtp.gmail.com',
+            email_port=587,
+            email_use_tls=True,
+            default_from_email='JobConnect <jobconnect@example.test>',
+        )
+        self.assertEqual(backend, 'django.core.mail.backends.smtp.EmailBackend')
+
+        with self.assertRaises(ImproperlyConfigured):
+            jobconnect_settings.resolve_email_backend(
+                email_backend='django.core.mail.backends.console.EmailBackend',
+                email_host_user='jobconnect@example.test',
+                email_host_password='test-only-placeholder',
+                deployment_env='production',
+                email_host='smtp.gmail.com',
+                email_port=587,
+                email_use_tls=True,
+                default_from_email='JobConnect <jobconnect@example.test>',
+            )
+
+    def test_production_database_requires_postgresql_and_complete_split_settings(self):
+        with self.assertRaises(ImproperlyConfigured):
+            jobconnect_settings.resolve_database_config('production')
+        with self.assertRaises(ImproperlyConfigured):
+            jobconnect_settings.resolve_database_config(
+                'production',
+                engine='django.db.backends.sqlite3',
+            )
+        with self.assertRaises(ImproperlyConfigured) as error:
+            jobconnect_settings.resolve_database_config(
+                'production',
+                engine='django.db.backends.postgresql',
+                name='jobconnect',
+                user='jobconnect',
+                host='db.example.invalid',
+                port='5432',
+            )
+        self.assertIn('DATABASE_PASSWORD', str(error.exception))
+        self.assertNotIn('test-only-placeholder', str(error.exception))
+
+        config = jobconnect_settings.resolve_database_config(
+            'production',
+            engine='django.db.backends.postgresql',
+            name='jobconnect',
+            user='jobconnect',
+            password='test-only-placeholder',
+            host='db.example.invalid',
+            port='5432',
+        )
+        self.assertEqual(config['default']['ENGINE'], 'django.db.backends.postgresql')
+        self.assertEqual(config['default']['PORT'], '5432')
+
+    def test_local_database_keeps_sqlite_default(self):
+        config = jobconnect_settings.resolve_database_config(
+            'development',
+            base_dir=Path('C:/jobconnect-test'),
+        )
+        self.assertEqual(config['default']['ENGINE'], 'django.db.backends.sqlite3')
+        self.assertEqual(config['default']['NAME'], 'C:\\jobconnect-test\\db.sqlite3')
+
+    def test_production_redis_requires_valid_url_and_local_cache_remains_in_memory(self):
+        with self.assertRaises(ImproperlyConfigured):
+            jobconnect_settings.resolve_cache_config('production', '')
+        with self.assertRaises(ImproperlyConfigured):
+            jobconnect_settings.resolve_cache_config('production', 'http://cache.example.invalid')
+        config = jobconnect_settings.resolve_cache_config(
+            'production',
+            'rediss://cache.example.invalid:6379/0',
+        )
+        self.assertEqual(config['BACKEND'], 'django.core.cache.backends.redis.RedisCache')
+        self.assertEqual(
+            jobconnect_settings.resolve_cache_config('development', '')['BACKEND'],
+            'django.core.cache.backends.locmem.LocMemCache',
+        )
+
+    def test_private_media_configuration_requires_explicit_production_path(self):
+        with TemporaryDirectory() as temporary_directory:
+            base_dir = Path(temporary_directory)
+            media_root = base_dir / 'media'
+            private_root = base_dir / 'private-media'
+            with self.assertRaises(ImproperlyConfigured):
+                jobconnect_settings.resolve_private_media_root(
+                    '',
+                    'production',
+                    base_dir,
+                    media_root,
+                )
+            resolved = jobconnect_settings.resolve_private_media_root(
+                str(private_root),
+                'production',
+                base_dir,
+                media_root,
+            )
+            self.assertEqual(resolved, private_root.resolve())
+            with self.assertRaises(ImproperlyConfigured):
+                jobconnect_settings.resolve_private_media_root(
+                    str(media_root / 'resumes'),
+                    'production',
+                    base_dir,
+                    media_root,
+                )
+
+            render_root = Path('/var/data').resolve()
+            render_private_root = render_root / 'jobconnect' / 'private-media'
+            self.assertEqual(
+                jobconnect_settings.resolve_private_media_root(
+                    str(render_private_root),
+                    'production',
+                    base_dir,
+                    media_root,
+                    is_render=True,
+                ),
+                render_private_root.resolve(),
+            )
+            with self.assertRaises(ImproperlyConfigured):
+                jobconnect_settings.resolve_private_media_root(
+                    str(private_root),
+                    'production',
+                    base_dir,
+                    media_root,
+                    is_render=True,
+                )
+
+    @override_settings(
+        DEPLOYMENT_ENV='production',
+        IS_RENDER=True,
+        PRIVATE_MEDIA_ROOT=Path('C:/var/data/jobconnect/private-media'),
+    )
+    @patch('accounts.storage.Path.is_mount', return_value=False)
+    def test_render_resume_storage_refuses_ephemeral_disk_writes(self, is_mount):
+        from accounts.storage import PrivateResumeStorage
+
+        with self.assertRaises(ImproperlyConfigured):
+            PrivateResumeStorage().save('resumes/test.pdf', ContentFile(b'test'))
+        is_mount.assert_called()
+
+    def test_render_proxy_https_detection_avoids_redirect_loops_and_keeps_local_http(self):
+        production_header = jobconnect_settings.resolve_secure_proxy_ssl_header('production')
+        self.assertEqual(production_header, ('HTTP_X_FORWARDED_PROTO', 'https'))
+        self.assertIsNone(jobconnect_settings.resolve_secure_proxy_ssl_header('development'))
+
+        factory = RequestFactory()
+        with override_settings(
+            SECURE_PROXY_SSL_HEADER=production_header,
+            SECURE_SSL_REDIRECT=True,
+        ):
+            request = factory.get('/', HTTP_X_FORWARDED_PROTO='https')
+            response = SecurityMiddleware(lambda _request: HttpResponse('ok'))(request)
+            self.assertTrue(request.is_secure())
+            self.assertEqual(response.status_code, 200)
+
+        with override_settings(SECURE_PROXY_SSL_HEADER=None, SECURE_SSL_REDIRECT=False):
+            request = factory.get('/', HTTP_X_FORWARDED_PROTO='https')
+            response = SecurityMiddleware(lambda _request: HttpResponse('ok'))(request)
+            self.assertFalse(request.is_secure())
+            self.assertEqual(response.status_code, 200)
+
+    def test_production_security_requires_https_hosts_and_secure_cookies(self):
+        with self.assertRaises(ImproperlyConfigured):
+            jobconnect_settings.validate_production_security(
+                'production',
+                ['localhost'],
+                ['http://localhost:8000'],
+                True,
+                True,
+                True,
+            )
+        jobconnect_settings.validate_production_security(
+            'production',
+            ['jobconnect.example.invalid'],
+            ['https://jobconnect.example.invalid'],
+            True,
+            True,
+            True,
+        )
+        with self.assertRaises(ImproperlyConfigured):
+            jobconnect_settings.validate_production_security(
+                'production',
+                ['jobconnect.example.invalid'],
+                ['https://jobconnect.example.invalid'],
+                True,
+                True,
+                True,
+                hsts_seconds=0,
+            )
+
     def test_production_secret_requires_strong_value(self):
         with self.assertRaises(ImproperlyConfigured):
             jobconnect_settings.resolve_secret_key('weak', 'production')
         strong_secret = 'a-strong-production-secret-with-more-than-fifty-characters'
         self.assertEqual(jobconnect_settings.resolve_secret_key(strong_secret, 'production'), strong_secret)
 
+    def test_production_jwt_signing_key_requires_unique_strong_value(self):
+        strong_secret = 'a-strong-production-secret-with-more-than-fifty-characters'
+        strong_jwt_key = 'a-strong-jwt-signing-key-with-more-than-fifty-characters'
+        with self.assertRaises(ImproperlyConfigured):
+            jobconnect_settings.resolve_jwt_signing_key('', strong_secret, 'production')
+        with self.assertRaises(ImproperlyConfigured):
+            jobconnect_settings.resolve_jwt_signing_key('weak', strong_secret, 'production')
+        with self.assertRaises(ImproperlyConfigured):
+            jobconnect_settings.resolve_jwt_signing_key(strong_secret, strong_secret, 'production')
+        self.assertEqual(
+            jobconnect_settings.resolve_jwt_signing_key(strong_jwt_key, strong_secret, 'production'),
+            strong_jwt_key,
+        )
+        self.assertEqual(
+            jobconnect_settings.resolve_jwt_signing_key('', strong_secret, 'development'),
+            strong_secret,
+        )
+
     def test_bool_config_reads_false_values(self):
         with patch('JobConnect.settings.config', return_value='False'):
             self.assertFalse(jobconnect_settings.bool_config('DEBUG', default=True))
 
-    @patch('accounts.views.send_mail', side_effect=OSError('SMTP unavailable'))
-    def test_employee_registration_reports_email_delivery_failure(self, send_mail):
-        response = self.client.post(reverse('accounts:register_employee'), {
-            'username': 'emailfailure',
-            'email': 'emailfailure@example.com',
-            'phone_number': '',
-            'password1': self.password,
-            'password2': self.password,
-        }, follow=True)
+    def test_employee_registration_reports_email_delivery_failure_without_logging_credentials(self):
+        with patch('accounts.services.secrets.randbelow', return_value=0), \
+                patch('accounts.views.send_mail', side_effect=OSError('SMTP unavailable')) as send_mail:
+            with self.assertLogs('accounts.views', level='ERROR') as captured:
+                response = self.client.post(reverse('accounts:register_employee'), {
+                    'full_name': 'Email Failure',
+                    'username': 'emailfailure',
+                    'email': 'emailfailure@example.com',
+                    'phone_number': '9999999998',
+                    'password1': self.password,
+                    'password2': self.password,
+                    'terms_accepted': 'on',
+                }, follow=True)
         user = CustomUser.objects.get(email='emailfailure@example.com')
         self.assertContains(response, 'verification email could not be sent')
         self.assertFalse(user.is_active)
+        self.assertFalse(user.is_email_verified)
         self.assertTrue(EmailOTP.objects.filter(user=user, is_used=False).exists())
+        self.assertNotIn('100000', '\n'.join(captured.output))
+        self.assertNotIn(self.password, '\n'.join(captured.output))
         send_mail.assert_called_once()
+
+    @patch('accounts.rate_limits.cache.add', side_effect=ConnectionError('cache unavailable'))
+    def test_rate_limit_returns_503_when_redis_is_unavailable(self, cache_add):
+        response = self.client.post(reverse('accounts:register_employee'), {})
+        self.assertEqual(response.status_code, 503)
+        self.assertContains(response, 'Request protection is temporarily unavailable.', status_code=503)
+        cache_add.assert_called_once()
 
     @patch('accounts.views.send_mail')
     def test_unverified_user_can_resend_registration_otp(self, send_mail):
@@ -606,7 +1048,7 @@ class HireConnectTests(TestCase):
             role=CustomUser.Roles.EMPLOYEE, is_active=False, is_email_verified=False,
         )
         previous = EmailOTP.objects.create(
-            user=user, code='123456', purpose=EmailOTP.Purpose.REGISTRATION,
+            user=user, code='', code_hash=make_password('123456'), purpose=EmailOTP.Purpose.REGISTRATION,
             expires_at=timezone.now() + timedelta(minutes=10),
         )
         response = self.client.post(reverse('accounts:resend_registration_otp', args=[user.pk]))
@@ -634,7 +1076,7 @@ class HireConnectTests(TestCase):
         )
         for code in ['100001', '100002', '100003', '100004', '100005']:
             EmailOTP.objects.create(
-                user=user, code=code, purpose=EmailOTP.Purpose.REGISTRATION,
+                user=user, code='', code_hash=make_password(code), purpose=EmailOTP.Purpose.REGISTRATION,
                 expires_at=timezone.now() + timedelta(minutes=10),
             )
         response = self.client.post(reverse('accounts:resend_registration_otp', args=[user.pk]), follow=True)
@@ -650,12 +1092,15 @@ class HireConnectTests(TestCase):
         )
         url = reverse('accounts:resend_registration_otp', args=[user.pk])
         for _ in range(5):
+            cache.delete(f'otp-resend-cooldown:{user.pk}')
             self.assertEqual(self.client.post(url).status_code, 302)
         self.assertEqual(self.client.post(url).status_code, 429)
         self.assertEqual(send_mail.call_count, 5)
 
     @patch('accounts.views.send_mail')
     def test_verify_email_endpoint_requires_otp(self, send_mail):
+        self.employee.is_email_verified = False
+        self.employee.save(update_fields=['is_email_verified'])
         self.client.force_login(self.employee)
         response = self.client.get(reverse('accounts:verify_email'))
         self.assertRedirects(response, reverse('dashboard:home'), fetch_redirect_response=False)
@@ -685,11 +1130,14 @@ class HireConnectTests(TestCase):
 
     def test_recruiter_registration(self):
         response = self.client.post(reverse('accounts:register_recruiter'), {
+            'full_name': 'New HR',
             'username': 'newhr',
             'email': 'newhr@example.com',
-            'phone_number': '',
+            'phone_number': '9999999997',
+            'company_name': 'New Company',
             'password1': self.password,
             'password2': self.password,
+            'terms_accepted': 'on',
         })
         user = CustomUser.objects.get(email='newhr@example.com', role=CustomUser.Roles.HR)
         self.assertRedirects(response, reverse('accounts:verify_registration_otp', args=[user.pk]))
@@ -697,23 +1145,27 @@ class HireConnectTests(TestCase):
         self.assertTrue(EmailOTP.objects.filter(user=user, is_used=False).exists())
 
     def test_employee_registration_otp_verification_activates_account(self):
-        response = self.client.post(reverse('accounts:register_employee'), {
-            'username': 'newemployee',
-            'email': 'newemployee@example.com',
-            'phone_number': '',
-            'password1': self.password,
-            'password2': self.password,
-        })
+        with patch('accounts.services.secrets.randbelow', return_value=0):
+            response = self.client.post(reverse('accounts:register_employee'), {
+                'full_name': 'New Employee',
+                'username': 'newemployee',
+                'email': 'newemployee@example.com',
+                'phone_number': '9999999996',
+                'password1': self.password,
+                'password2': self.password,
+                'terms_accepted': 'on',
+            })
         user = CustomUser.objects.get(email='newemployee@example.com')
         otp = EmailOTP.objects.get(user=user, is_used=False)
         self.assertRedirects(response, reverse('accounts:verify_registration_otp', args=[user.pk]))
-        response = self.client.post(reverse('accounts:verify_registration_otp', args=[user.pk]), {'code': otp.code})
-        self.assertRedirects(response, reverse('employee:dashboard'))
+        response = self.client.post(reverse('accounts:verify_registration_otp', args=[user.pk]), {'code': '100000'})
+        self.assertRedirects(response, reverse('accounts:login'))
         user.refresh_from_db()
         otp.refresh_from_db()
         self.assertTrue(user.is_active)
         self.assertTrue(user.is_email_verified)
         self.assertTrue(otp.is_used)
+        self.assertFalse('_auth_user_id' in self.client.session)
 
     def test_registration_otp_is_consumed_after_five_failed_attempts(self):
         user = CustomUser.objects.create_user(
@@ -721,7 +1173,7 @@ class HireConnectTests(TestCase):
             role=CustomUser.Roles.EMPLOYEE, is_active=False, is_email_verified=False,
         )
         otp = EmailOTP.objects.create(
-            user=user, code='654321', purpose=EmailOTP.Purpose.REGISTRATION,
+            user=user, code='', code_hash=make_password('654321'), purpose=EmailOTP.Purpose.REGISTRATION,
             expires_at=timezone.now() + timedelta(minutes=10),
         )
         url = reverse('accounts:verify_registration_otp', args=[user.pk])
@@ -731,7 +1183,7 @@ class HireConnectTests(TestCase):
         otp.refresh_from_db()
         self.assertEqual(otp.failed_attempts, 5)
         self.assertTrue(otp.is_used)
-        response = self.client.post(url, {'code': otp.code})
+        response = self.client.post(url, {'code': '654321'})
         self.assertEqual(response.status_code, 429)
         user.refresh_from_db()
         self.assertFalse(user.is_email_verified)
@@ -1248,7 +1700,7 @@ class HireConnectTests(TestCase):
         own_application = JobApplication.objects.create(candidate=self.employee, job=self.job, resume='sample.pdf')
         other_hr = CustomUser.objects.create_user(
             username='panelotherhr', email='panelotherhr@example.test', password=self.password,
-            role=CustomUser.Roles.HR, is_recruiter_verified=True,
+            role=CustomUser.Roles.HR, is_recruiter_verified=True, is_email_verified=True,
         )
         other_profile = RecruiterProfile.objects.create(user=other_hr, full_name='Other HR', is_verified=True, is_approved=True)
         other_company = Company.objects.create(
@@ -1287,7 +1739,21 @@ class HireConnectTests(TestCase):
         )
         other_hr = CustomUser.objects.create_user(
             username='interviewotherhr', email='interviewotherhr@example.test', password=self.password,
-            role=CustomUser.Roles.HR,
+            role=CustomUser.Roles.HR, is_recruiter_verified=True, is_email_verified=True,
+        )
+        other_profile = RecruiterProfile.objects.create(
+            user=other_hr,
+            full_name='Interview Other HR',
+            is_verified=True,
+            is_approved=True,
+        )
+        Company.objects.create(
+            recruiter=other_profile,
+            name='Interview Other Company',
+            description='Interview test company',
+            city='Remote',
+            country='US',
+            is_approved=True,
         )
         self.client.force_login(self.hr)
         response = self.client.get(reverse('hr:interviews'))
