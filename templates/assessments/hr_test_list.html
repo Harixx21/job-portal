@@ -1,0 +1,33 @@
+{% extends 'dashboard_base.html' %}
+{% block title %}Assessment Tests · JobConnect{% endblock %}
+{% block dashboard_content %}
+<main class="dashboard-content">
+  <div class="dashboard-title">
+    <div><h1>Assessment Tests</h1><p class="lead-muted">Create job-specific tests and review candidate results.</p></div>
+    <a class="btn btn-primary" href="{% url 'assessments:hr_new' %}"><i class="bi bi-plus-lg me-1"></i>Create test</a>
+  </div>
+  <div class="d-flex justify-content-end mb-3"><a class="btn btn-soft" href="{% url 'assessments:hr_results' %}">View candidate results</a></div>
+  <div class="grid two">
+    {% for test in tests %}
+    <article class="panel assessment-card">
+      <div class="d-flex justify-content-between align-items-start gap-2">
+        <div><span class="status-badge">{% if test.archived_at %}Archived{% elif test.is_published %}Published{% else %}Draft{% endif %}</span><h2 class="h5 mt-2 mb-1">{{ test.title }}</h2><p class="lead-muted mb-2">{{ test.job.title }} · {{ test.job.company.name }}</p></div>
+        <span class="assessment-score">{{ test.total_marks }} marks</span>
+      </div>
+      <p class="text-muted">{{ test.duration_minutes }} min · Pass mark {{ test.pass_marks }} · {{ test.questions.count }} questions</p>
+      <div class="d-flex flex-wrap gap-2">
+        <a class="btn btn-sm btn-soft" href="{% url 'assessments:hr_results' %}?test={{ test.pk }}">Results</a>
+        {% if not test.attempts.exists and not test.archived_at %}<a class="btn btn-sm btn-soft" href="{% url 'assessments:hr_edit' test.pk %}">Edit</a>{% endif %}
+        {% if test.attempts.exists and not test.archived_at %}<form method="post" action="{% url 'assessments:hr_retakes' test.pk %}">{% csrf_token %}<button class="btn btn-sm btn-soft" type="submit">{% if test.allow_retakes %}Disable retakes{% else %}Allow retakes{% endif %}</button></form>{% endif %}
+        {% if not test.archived_at %}
+        <form method="post" action="{% url 'assessments:hr_publish' test.pk %}">{% csrf_token %}<button class="btn btn-sm {% if test.is_published %}btn-outline-secondary{% else %}btn-primary{% endif %}" type="submit">{% if test.is_published %}Unpublish{% else %}Publish{% endif %}</button></form>
+        <form method="post" action="{% url 'assessments:hr_delete' test.pk %}" data-confirm="Delete or archive this test?">{% csrf_token %}<button class="btn btn-sm btn-outline-danger" type="submit">Delete</button></form>
+        {% endif %}
+      </div>
+    </article>
+    {% empty %}
+      <section class="panel">{% include 'components/empty_state.html' with title='No assessment tests yet' message='Create a test for one of your jobs to invite applicants.' %}</section>
+    {% endfor %}
+  </div>
+</main>
+{% endblock %}

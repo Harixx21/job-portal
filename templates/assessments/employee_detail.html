@@ -1,0 +1,22 @@
+{% extends 'dashboard_base.html' %}
+{% block title %}{{ test.title }} · JobConnect{% endblock %}
+{% block dashboard_content %}
+<main class="dashboard-content">
+  <div class="dashboard-title"><div><h1>{{ test.title }}</h1><p class="lead-muted">{{ application.job.title }} · {{ application.job.company.name }}</p></div><a class="btn btn-soft" href="{% url 'assessments:employee_list' %}">My tests</a></div>
+  <div class="grid two">
+    <section class="panel"><h2 class="h5">Test details</h2><p>{{ test.description|default:'Complete this assessment as part of your application.' }}</p><ul class="assessment-facts"><li><strong>Duration:</strong> {{ test.duration_minutes }} minutes</li><li><strong>Total marks:</strong> {{ test.total_marks }}</li><li><strong>Pass marks:</strong> {{ test.pass_marks }}</li><li><strong>Questions:</strong> {{ test.questions.count }}</li></ul></section>
+    <section class="panel"><h2 class="h5">Instructions</h2><div>{{ test.instructions|default:'Review every answer before submitting. Your answers are saved as you move between questions.'|linebreaksbr }}</div><p class="text-muted mt-3">The timer is enforced by the server. Your score and correct answers are not shown until after submission.</p>
+      {% if attempt and attempt.status == 'in_progress' %}
+        <form method="post" action="{% url 'assessments:employee_start' application.pk test.pk %}">{% csrf_token %}<button class="btn btn-primary" type="submit">Continue test</button></form>
+      {% elif attempt and not can_retake %}
+        <a class="btn btn-soft" href="{% url 'assessments:employee_result' attempt.pk %}">View submitted result</a>
+      {% elif attempt %}
+        <p class="text-muted">Previous attempt: {{ attempt.get_status_display }}{% if attempt.score is not None %}, {{ attempt.score }}/{{ test.total_marks }}{% endif %}</p>
+        <form method="post" action="{% url 'assessments:employee_start' application.pk test.pk %}">{% csrf_token %}<button class="btn btn-primary" type="submit">Start another attempt</button></form>
+      {% else %}
+        <form method="post" action="{% url 'assessments:employee_start' application.pk test.pk %}">{% csrf_token %}<button class="btn btn-primary" type="submit">Start test</button></form>
+      {% endif %}
+    </section>
+  </div>
+</main>
+{% endblock %}

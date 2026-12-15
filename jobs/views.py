@@ -2,6 +2,7 @@
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.db.models import ProtectedError
 from django.core.paginator import Paginator
 from django.db.models import F, Q
 from django.shortcuts import get_object_or_404, redirect, render
@@ -136,7 +137,11 @@ def job_edit(request, pk):
 def job_delete(request, pk):
     job = get_object_or_404(Job, pk=pk, recruiter=request.user)
     if request.method == 'POST':
-        job.delete()
+        try:
+            job.delete()
+        except ProtectedError:
+            messages.error(request, 'This job has assessment records and cannot be deleted. Close the job to preserve them.')
+            return redirect('jobs:recruiter_jobs')
         messages.success(request, 'Job deleted.')
         return redirect('jobs:recruiter_jobs')
     return render(request, 'confirm.html', {'object': job, 'action': 'delete'})

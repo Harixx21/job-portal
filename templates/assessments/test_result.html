@@ -1,0 +1,15 @@
+{% extends 'dashboard_base.html' %}
+{% block title %}Assessment Result · JobConnect{% endblock %}
+{% block dashboard_content %}
+<main class="dashboard-content">
+  <div class="dashboard-title"><div><h1>Assessment submitted</h1><p class="lead-muted">{{ attempt.assessment.title }} · {{ attempt.assessment.job.title }}</p></div><a class="btn btn-soft" href="{% url 'assessments:employee_list' %}">My tests</a></div>
+  <section class="panel assessment-result-card">
+    <span class="status-badge">{% if attempt.status == 'timed_out' %}Time expired{% else %}Submitted{% endif %}</span>
+    <h2 class="h3 mt-3">{% if attempt.passed %}Assessment passed{% else %}Assessment not passed{% endif %}</h2>
+    <div class="assessment-score-large">{{ attempt.score }} <span>/ {{ attempt.assessment.total_marks }}</span></div>
+    <p class="lead-muted">{{ attempt.percentage }}% · Pass mark {{ attempt.assessment.pass_marks }} · Attempt {{ attempt.attempt_number }}</p>
+    <p class="text-muted">Submitted {{ attempt.submitted_at|date:'M d, Y H:i' }}. Correct answers are not displayed.</p>
+    {% if can_retake %}<a class="btn btn-primary" href="{% url 'assessments:employee_detail' attempt.application.pk attempt.assessment.pk %}">View test options</a>{% endif %}
+  </section>
+</main>
+{% endblock %}

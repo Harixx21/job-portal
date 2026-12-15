@@ -17,6 +17,12 @@ class JobApplication(models.Model):
         REJECTED = 'rejected', 'Rejected'
         WITHDRAWN = 'withdrawn', 'Withdrawn'
 
+    class AssessmentStatus(models.TextChoices):
+        PENDING = 'pending', 'Pending'
+        IN_PROGRESS = 'in_progress', 'In Progress'
+        PASSED = 'passed', 'Passed'
+        FAILED = 'failed', 'Failed'
+
     class InterviewMode(models.TextChoices):
         ONLINE = 'online', 'Online'
         OFFLINE = 'offline', 'Offline'
@@ -28,6 +34,12 @@ class JobApplication(models.Model):
     cover_letter = models.TextField(blank=True)
     applied_at = models.DateTimeField(auto_now_add=True)
     status = models.CharField(max_length=30, choices=Status.choices, default=Status.APPLIED, db_index=True)
+    assessment_status = models.CharField(
+        max_length=20,
+        choices=AssessmentStatus.choices,
+        default=AssessmentStatus.PENDING,
+        db_index=True,
+    )
     recruiter_note = models.TextField(blank=True)
     interview_date = models.DateField(null=True, blank=True)
     interview_time = models.TimeField(null=True, blank=True)

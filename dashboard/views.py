@@ -1,6 +1,6 @@
-﻿from django.contrib.auth.decorators import login_required
+from django.contrib.auth.decorators import login_required
 from django.contrib import messages
-from django.db.models import Count, Q
+from django.db.models import Count, Prefetch, Q
 from django.db.models.functions import TruncMonth
 from django.core.paginator import Paginator
 from django.shortcuts import get_object_or_404, redirect, render
@@ -9,6 +9,7 @@ from django.utils import timezone
 from accounts.models import CustomUser, JobSeekerProfile, RecruiterProfile
 from accounts.views import admin_required, employee_required, hr_required, role_redirect_url
 from applications.models import Interview, JobApplication
+from assessments.models import AssessmentAttempt, AssessmentTest
 from companies.models import Company
 from jobs.models import Job, SavedJob
 from jobs.views import match_percentage, recommended_jobs_for
@@ -88,6 +89,37 @@ def jobseeker_dashboard(request):
     matches = {job.pk: match_percentage(profile, job) for job in recommendations}
     interviews = Interview.objects.filter(candidate=request.user, status=Interview.Status.SCHEDULED).select_related('application__job')[:5]
     notifications = request.user.notifications.all()[:5]
+    attempt_prefetch = Prefetch(
+        'attempts',
+        queryset=AssessmentAttempt.objects.filter(application__candidate=request.user).order_by('-attempt_number'),
+        to_attr='candidate_attempts',
+    )
+    test_prefetch = Prefetch(
+        'job__assessment_tests',
+        queryset=AssessmentTest.objects.filter(
+            Q(is_published=True, archived_at__isnull=True)
+            | Q(attempts__application__candidate=request.user)
+        ).prefetch_related(attempt_prefetch),
+        to_attr='published_assessments',
+    )
+    assessment_applications = JobApplication.objects.filter(candidate=request.user).filter(
+        Q(job__assessment_tests__is_published=True, job__assessment_tests__archived_at__isnull=True)
+        | Q(
+            job__assessment_tests__attempts__application__candidate=request.user,
+        )
+    ).select_related('job', 'job__company').prefetch_related(test_prefetch).distinct()
+    assessment_rows = []
+    for application in assessment_applications:
+        for assessment in application.job.published_assessments:
+            attempt = next(
+                (item for item in assessment.candidate_attempts if item.application_id == application.pk),
+                None,
+            )
+            assessment_rows.append({
+                'application': application,
+                'test': assessment,
+                'attempt': attempt,
+            })
     return render(request, 'dashboard/jobseeker.html', {
         'applications': applications,
         'recommendations': recommendations,
@@ -98,6 +130,7 @@ def jobseeker_dashboard(request):
         'interviews': interviews,
         'notifications': notifications,
         'missing_details': missing_details,
+        'assessment_rows': assessment_rows,
     })
 
 

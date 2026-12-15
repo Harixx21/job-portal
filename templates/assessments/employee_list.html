@@ -1,0 +1,15 @@
+{% extends 'dashboard_base.html' %}
+{% block title %}My Assessment Tests · JobConnect{% endblock %}
+{% block dashboard_content %}
+<main class="dashboard-content">
+  <div class="dashboard-title"><div><h1>My assessment tests</h1><p class="lead-muted">Tests assigned to jobs you have applied for.</p></div><a class="btn btn-soft" href="{% url 'employee:dashboard' %}">Dashboard</a></div>
+  <div class="grid two">
+    {% for row in assessment_rows %}
+    <article class="panel assessment-card">
+      <div><span class="status-badge">{% if row.attempt %}{{ row.attempt.get_status_display }}{% else %}Available{% endif %}</span><h2 class="h5 mt-2 mb-1">{{ row.test.title }}</h2><p class="lead-muted">{{ row.application.job.title }} · {{ row.application.job.company.name }}</p><p>{{ row.test.description|default:'Assessment required for this application.' }}</p><p class="text-muted">{{ row.test.duration_minutes }} minutes · {{ row.test.total_marks }} marks</p></div>
+      <a class="btn btn-primary align-self-start" href="{% url 'assessments:employee_detail' row.application.pk row.test.pk %}">{% if row.attempt and row.attempt.status == 'in_progress' %}Continue test{% elif row.attempt %}View result{% else %}View test{% endif %}</a>
+    </article>
+    {% empty %}<section class="panel">{% include 'components/empty_state.html' with title='No assessment tests assigned' message='If an applied-for job has an active test, it will appear here.' %}</section>{% endfor %}
+  </div>
+</main>
+{% endblock %}

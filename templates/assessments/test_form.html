@@ -1,0 +1,68 @@
+{% extends 'dashboard_base.html' %}
+{% load static %}
+{% block title %}{% if test %}Edit{% else %}Create{% endif %} Assessment · JobConnect{% endblock %}
+{% block dashboard_content %}
+<main class="dashboard-content">
+  <div class="dashboard-title"><div><h1>{% if test %}Edit assessment{% else %}Create assessment{% endif %}</h1><p class="lead-muted">Question marks must add up to the test total.</p></div><a class="btn btn-soft" href="{% url 'assessments:hr_list' %}">Back to tests</a></div>
+  <form method="post" class="assessment-editor">
+    {% csrf_token %}
+    {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
+    <section class="panel mb-4">
+      <h2 class="h5 mb-3">Test details</h2>
+      <div class="grid two">
+        {% for field in form %}
+        <div class="mb-3 {% if field.name == 'description' or field.name == 'instructions' %}assessment-wide{% endif %}">
+          {% if field.field.widget.input_type == 'checkbox' %}<div class="form-check">{{ field }}<label class="form-check-label" for="{{ field.id_for_label }}">{{ field.label }}</label></div>
+          {% else %}<label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% endif %}
+          {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
+          {% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+        </div>
+        {% endfor %}
+      </div>
+    </section>
+    <section class="panel mb-4">
+      <div class="d-flex justify-content-between align-items-center gap-2 mb-3"><div><h2 class="h5 mb-1">Questions</h2><p class="text-muted mb-0">Each question supports two to six choices and one correct answer.</p></div><button class="btn btn-soft" type="button" data-add-question>Add question</button></div>
+      {{ question_formset.management_form }}
+      {% if question_formset.non_form_errors %}<div class="alert alert-danger">{{ question_formset.non_form_errors }}</div>{% endif %}
+      <div data-question-list>
+        {% for question in question_formset %}
+        <fieldset class="assessment-question-editor" data-question>
+          {% for hidden in question.hidden_fields %}{{ hidden }}{% endfor %}
+          {% if question.non_field_errors %}<div class="alert alert-danger">{{ question.non_field_errors }}</div>{% endif %}
+          <div class="d-flex justify-content-between align-items-center"><legend class="h6">Question {{ forloop.counter }}</legend><div class="form-check">{{ question.DELETE }}<label class="form-check-label" for="{{ question.DELETE.id_for_label }}">Remove</label></div></div>
+          <div class="grid two">
+            <div class="assessment-wide"><label class="form-label" for="{{ question.text.id_for_label }}">Question</label>{{ question.text }}{% for error in question.text.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}</div>
+            <div><label class="form-label" for="{{ question.marks.id_for_label }}">Marks</label>{{ question.marks }}{% for error in question.marks.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}</div>
+            <div class="assessment-wide"><span class="form-label d-block">Answer options</span><div class="grid two">
+              {% for option_number in '123456' %}
+                {% with field_name='option_'|add:option_number %}
+                  {% for field in question %}{% if field.name == field_name %}<div><label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}</div>{% endif %}{% endfor %}
+                {% endwith %}
+              {% endfor %}
+            </div></div>
+            <div class="assessment-wide"><span class="form-label d-block">Correct answer</span><div class="assessment-correct-options">{% for choice in question.correct_option %}<label class="form-check">{{ choice.tag }}<span class="form-check-label">{{ choice.choice_label }}</span></label>{% endfor %}</div>{% for error in question.correct_option.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}</div>
+          </div>
+        </fieldset>
+        {% endfor %}
+      </div>
+      <template data-question-template>
+        <fieldset class="assessment-question-editor" data-question>
+          <div class="d-flex justify-content-between align-items-center"><legend class="h6">New question</legend><button class="btn btn-sm btn-outline-danger" type="button" data-remove-question>Remove</button></div>
+          <div class="grid two">
+            <div class="assessment-wide"><label class="form-label" for="id_questions-__prefix__-text">Question</label><textarea name="questions-__prefix__-text" cols="40" rows="2" required id="id_questions-__prefix__-text" class="form-control"></textarea></div>
+            <div><label class="form-label" for="id_questions-__prefix__-marks">Marks</label><input type="number" name="questions-__prefix__-marks" min="1" required id="id_questions-__prefix__-marks" class="form-control"></div>
+            <div class="assessment-wide"><span class="form-label d-block">Answer options</span><div class="grid two">
+              {% for number in '123456' %}<div><label class="form-label" for="id_questions-__prefix__-option_{{ number }}">Option {{ number }}</label><input type="text" name="questions-__prefix__-option_{{ number }}" maxlength="500" id="id_questions-__prefix__-option_{{ number }}" class="form-control"></div>{% endfor %}
+            </div></div>
+            <div class="assessment-wide"><span class="form-label d-block">Correct answer</span><div class="assessment-correct-options">
+              {% for number in '123456' %}<label class="form-check"><input class="form-check-input" type="radio" name="questions-__prefix__-correct_option" value="{{ number }}" required id="id_questions-__prefix__-correct_option_{{ forloop.counter }}"><span class="form-check-label">Option {{ number }}</span></label>{% endfor %}
+            </div></div>
+          </div>
+        </fieldset>
+      </template>
+    </section>
+    <div class="d-flex flex-wrap gap-2"><button class="btn btn-primary" type="submit">Save assessment</button><a class="btn btn-soft" href="{% url 'assessments:hr_list' %}">Cancel</a></div>
+  </form>
+</main>
+{% endblock %}
+{% block scripts %}<script src="{% static 'js/assessment-editor.js' %}"></script>{% endblock %}

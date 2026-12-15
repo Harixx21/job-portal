@@ -8,7 +8,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 
 from accounts.models import CustomUser, JobSeekerProfile
 from accounts.rate_limits import rate_limit
-from accounts.views import role_required
+from accounts.views import approved_hr_required, is_approved_hr, role_required
 from jobs.models import Job
 from notifications.models import Conversation, Notification
 from .forms import ApplicationStatusForm, InterviewForm, JobApplicationForm
@@ -109,7 +109,7 @@ def withdraw_application(request, pk):
     return redirect('applications:mine')
 
 
-@role_required(CustomUser.Roles.HR)
+@approved_hr_required
 def job_applicants(request, job_id):
     job = get_object_or_404(Job, pk=job_id, recruiter=request.user)
     applications = job.applications.select_related('candidate', 'candidate__jobseeker_profile', 'job__company')
@@ -125,11 +125,21 @@ def job_applicants(request, job_id):
     valid_statuses = {value for value, _ in JobApplication.Status.choices}
     if status in valid_statuses:
         applications = applications.filter(status=status)
+    assessment_status = request.GET.get('assessment_status', '')
+    valid_assessment_statuses = {value for value, _ in JobApplication.AssessmentStatus.choices}
+    if assessment_status in valid_assessment_statuses:
+        applications = applications.filter(assessment_status=assessment_status)
     page = Paginator(applications, 20).get_page(request.GET.get('page'))
-    return render(request, 'applications/applicants.html', {'job': job, 'applications': page, 'page_obj': page, 'statuses': JobApplication.Status.choices})
+    return render(request, 'applications/applicants.html', {
+        'job': job,
+        'applications': page,
+        'page_obj': page,
+        'statuses': JobApplication.Status.choices,
+        'assessment_statuses': JobApplication.AssessmentStatus.choices,
+    })
 
 
-@role_required(CustomUser.Roles.HR)
+@approved_hr_required
 def recruiter_applicants(request):
     applications = JobApplication.objects.filter(job__recruiter=request.user).select_related(
         'candidate', 'candidate__jobseeker_profile', 'job__company',
@@ -150,6 +160,10 @@ def recruiter_applicants(request):
     valid_statuses = {value for value, _ in JobApplication.Status.choices}
     if status in valid_statuses:
         applications = applications.filter(status=status)
+    assessment_status = request.GET.get('assessment_status', '')
+    valid_assessment_statuses = {value for value, _ in JobApplication.AssessmentStatus.choices}
+    if assessment_status in valid_assessment_statuses:
+        applications = applications.filter(assessment_status=assessment_status)
     jobs = Job.objects.filter(recruiter=request.user).order_by('title')
     if job_id.isdigit():
         applications = applications.filter(job_id=job_id)
@@ -159,10 +173,11 @@ def recruiter_applicants(request):
         'page_obj': page,
         'jobs': jobs,
         'statuses': JobApplication.Status.choices,
+        'assessment_statuses': JobApplication.AssessmentStatus.choices,
     })
 
 
-@role_required(CustomUser.Roles.HR)
+@approved_hr_required
 def recruiter_interviews(request):
     interviews = Interview.objects.filter(recruiter=request.user).select_related(
         'application__job__company', 'candidate', 'candidate__jobseeker_profile',
@@ -192,14 +207,18 @@ def application_detail(request, pk):
     application = get_object_or_404(JobApplication.objects.select_related('candidate', 'job'), pk=pk)
     is_owner_candidate = request.user == application.candidate
     is_owner_recruiter = request.user == application.job.recruiter
-    if not (is_owner_candidate or is_owner_recruiter or request.user.is_platform_admin):
+    is_approved_owner_recruiter = is_owner_recruiter and is_approved_hr(request.user)
+    if not (is_owner_candidate or is_approved_owner_recruiter or request.user.is_platform_admin):
+        if is_owner_recruiter:
+            messages.error(request, 'Your HR account must be approved before accessing candidate records.')
+            return redirect('hr:approval_pending')
         messages.error(request, 'You cannot access that application.')
         return redirect('dashboard:home')
-    if is_owner_recruiter and application.status == JobApplication.Status.APPLIED:
+    if is_approved_owner_recruiter and application.status == JobApplication.Status.APPLIED:
         application.status = JobApplication.Status.VIEWED
         application.save(update_fields=['status', 'updated_at'])
     form = ApplicationStatusForm(request.POST or None, instance=application)
-    if request.method == 'POST' and not is_owner_recruiter:
+    if request.method == 'POST' and not is_approved_owner_recruiter:
         messages.error(request, 'Only the recruiter for this job can update application status.')
         return redirect('applications:detail', pk=pk)
     if request.method == 'POST' and form.is_valid():
@@ -208,7 +227,11 @@ def application_detail(request, pk):
         send_mail('Application status updated', f'Your application for {app.job.title} is now {app.get_status_display()}.', None, [app.candidate.email], fail_silently=True)
         messages.success(request, 'Application updated.')
         return redirect('applications:detail', pk=pk)
-    return render(request, 'applications/detail.html', {'application': application, 'form': form, 'can_update': is_owner_recruiter})
+    return render(request, 'applications/detail.html', {
+        'application': application,
+        'form': form,
+        'can_update': is_approved_owner_recruiter,
+    })
 
 
 @login_required
@@ -220,7 +243,10 @@ def download_application_resume(request, pk):
     )
     permitted = (
         request.user == application.candidate
-        or request.user == application.job.recruiter
+        or (
+            request.user == application.job.recruiter
+            and is_approved_hr(request.user)
+        )
         or request.user.is_platform_admin
     )
     if not permitted:
@@ -235,7 +261,7 @@ def download_application_resume(request, pk):
     return FileResponse(resume, as_attachment=True, filename=filename)
 
 
-@role_required(CustomUser.Roles.HR)
+@approved_hr_required
 def schedule_interview(request, application_id, pk=None):
     application = get_object_or_404(JobApplication, pk=application_id, job__recruiter=request.user)
     interview = get_object_or_404(Interview, pk=pk, application=application, recruiter=request.user) if pk else None
@@ -259,7 +285,7 @@ def schedule_interview(request, application_id, pk=None):
     return render(request, 'applications/interview_form.html', {'form': form, 'application': application, 'title': 'Schedule Interview'})
 
 
-@role_required(CustomUser.Roles.HR)
+@approved_hr_required
 def update_interview_status(request, pk, status):
     interview = get_object_or_404(Interview, pk=pk, recruiter=request.user)
     allowed = {choice[0] for choice in Interview.Status.choices}

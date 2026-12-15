@@ -35,6 +35,7 @@ urlpatterns = [
     path('jobs/', include('jobs.urls')),
     path('companies/', include('companies.urls')),
     path('applications/', include('applications.urls')),
+    path('assessments/', include('assessments.urls')),
     path('notifications/', include('notifications.urls')),
     path('media/resumes/<path:filename>', account_views.deny_public_resume_media, name='deny_public_profile_resume_media'),
     path('media/applications/resumes/<path:filename>', account_views.deny_public_resume_media, name='deny_public_application_resume_media'),

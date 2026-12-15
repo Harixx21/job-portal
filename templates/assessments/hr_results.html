@@ -1,0 +1,38 @@
+{% extends 'dashboard_base.html' %}
+{% block title %}Assessment Results · JobConnect{% endblock %}
+{% block dashboard_content %}
+<main class="dashboard-content">
+  <div class="dashboard-title"><div><h1>Assessment results</h1><p class="lead-muted">Review candidates and filter by job, skills, result, score, or completion.</p></div><a class="btn btn-soft" href="{% url 'assessments:hr_list' %}">Manage tests</a></div>
+  <section class="filter-card filter-static mb-3">
+    <form method="get" class="grid four">
+      <select class="form-select" name="job"><option value="">All jobs</option>{% for job in jobs %}<option value="{{ job.pk }}" {% if request.GET.job == job.pk|stringformat:'s' %}selected{% endif %}>{{ job.title }}</option>{% endfor %}</select>
+      <select class="form-select" name="test"><option value="">All tests</option>{% for test in tests %}<option value="{{ test.pk }}" {% if request.GET.test == test.pk|stringformat:'s' %}selected{% endif %}>{{ test.title }}</option>{% endfor %}</select>
+      <input class="form-control" name="skill" value="{{ request.GET.skill }}" placeholder="Candidate skill">
+      <select class="form-select" name="result"><option value="">Any result</option><option value="passed" {% if request.GET.result == 'passed' %}selected{% endif %}>Passed</option><option value="failed" {% if request.GET.result == 'failed' %}selected{% endif %}>Failed</option></select>
+      <select class="form-select" name="status"><option value="">Any completion status</option>{% for value,label in statuses %}<option value="{{ value }}" {% if request.GET.status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+      <input class="form-control" type="number" min="0" name="score_min" value="{{ request.GET.score_min }}" placeholder="Minimum score">
+      <input class="form-control" type="number" min="0" name="score_max" value="{{ request.GET.score_max }}" placeholder="Maximum score">
+      <select class="form-select" name="ordering"><option value="">Most recent</option><option value="highest" {% if request.GET.ordering == 'highest' %}selected{% endif %}>Highest scores</option></select>
+      <button class="btn btn-primary" type="submit">Apply filters</button>
+    </form>
+  </section>
+  <div class="premium-table"><table class="table table-hover">
+    <thead><tr><th>Candidate</th><th>Job / Test</th><th>Skills</th><th>Score</th><th>Result</th><th>Completion</th><th>Attempt</th><th>Application</th></tr></thead>
+    <tbody>
+      {% for row in results %}
+      <tr>
+        <td><strong>{{ row.application.candidate.jobseeker_profile.full_name|default:row.application.candidate.username }}</strong><small class="d-block text-muted">{{ row.application.candidate.email }}</small></td>
+        <td>{{ row.assessment.job.title }}<small class="d-block text-muted">{{ row.assessment.title }}</small></td>
+        <td>{% for skill in row.application.candidate.jobseeker_profile.skills.all %}{{ skill.name }}{% if not forloop.last %}, {% endif %}{% empty %}No skills listed{% endfor %}</td>
+        <td>{% if row.attempt and row.attempt.score is not None %}<strong>{{ row.score }}/{{ row.assessment.total_marks }}</strong><small class="d-block text-muted">{{ row.percentage }}%</small>{% else %}—{% endif %}</td>
+        <td>{% if row.passed is True %}<span class="status-badge status-success">Passed</span>{% elif row.passed is False %}<span class="status-badge status-danger">Failed</span>{% else %}<span class="status-badge">{{ row.status_label }}</span>{% endif %}</td>
+        <td>{% if row.submitted_at %}{{ row.submitted_at|date:'M d, Y H:i' }}<small class="d-block text-muted">{{ row.completion_seconds }} sec</small>{% elif row.attempt %}In progress{% else %}Not started{% endif %}</td>
+        <td>{{ row.attempt_number|default:'—' }}</td>
+        <td><a class="btn btn-sm btn-soft" href="{% url 'applications:detail' row.application.pk %}">Manage</a></td>
+      </tr>
+      {% empty %}<tr><td colspan="8">{% include 'components/empty_state.html' with title='No assessment candidates found' message='Try changing your filters or publish a test for one of your jobs.' %}</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+  {% include 'components/pagination.html' %}
+</main>
+{% endblock %}
