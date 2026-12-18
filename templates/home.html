@@ -1,4 +1,5 @@
 {% extends 'public_base.html' %}
+{% load static %}
 {% block title %}JobConnect · Production Job Portal{% endblock %}
 {% block content %}
 <section class="hero-premium">
@@ -25,15 +26,9 @@
       </div>
     </div>
     <div class="hero-visual">
-      <div class="visual-dashboard">
-        <div class="visual-header"><strong>Hiring Pipeline</strong><span class="soft-pill">Live</span></div>
-        <div class="pipeline">
-          <div class="pipeline-step">Applied<span></span></div>
-          <div class="pipeline-step">Review<span></span></div>
-          <div class="pipeline-step">Shortlist<span></span></div>
-          <div class="pipeline-step">Interview<span></span></div>
-          <div class="pipeline-step">Selected<span></span></div>
-        </div>
+      <div class="visual-dashboard hero-visual-frame">
+        <div class="visual-header"><strong><i class="bi bi-stars text-primary me-1"></i>JobConnect Workspace</strong><span class="soft-pill">Live Platform</span></div>
+        <img class="hero-illustration" src="{% static 'images/ui/hero-workspace.jpg' %}" alt="Professionals collaborating on JobConnect hiring workspace">
       </div>
       <div class="floating-card one"><strong>Senior Django Developer</strong><p class="mb-1 text-muted">92% profile match</p><span class="soft-pill">Remote</span></div>
       <div class="floating-card two"><strong>Candidate Profile</strong><p class="mb-0 text-muted">Skills verified · Resume ready</p></div>
@@ -78,7 +73,22 @@
 
 <section class="section section-muted">
   <div class="container">
-    <div class="section-heading"><h2>How it works</h2><p>A clear hiring journey from profile to offer.</p></div>
+    <div class="feature-spotlight">
+      <div class="feature-spotlight-media">
+        <img src="{% static 'images/ui/career-showcase.jpg' %}" alt="JobConnect verified candidate profile and skill assessments">
+      </div>
+      <div class="feature-spotlight-copy">
+        <span class="eyebrow"><i class="bi bi-shield-check"></i>Built for modern hiring</span>
+        <h2>Verified talent, timed assessments &amp; private resumes in one flow.</h2>
+        <p class="lead-muted">From Gmail OTP verification to role-based dashboards and automated MCQ skill tests, every stage is designed for speed and trust.</p>
+        <div class="feature-checklist">
+          <div><i class="bi bi-check-circle-fill"></i><span>Timed MCQ skill assessments with instant auto-scoring</span></div>
+          <div><i class="bi bi-check-circle-fill"></i><span>Authorized private resume vault for candidate privacy</span></div>
+          <div><i class="bi bi-check-circle-fill"></i><span>Real-time interview scheduling and recruiter messaging</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="section-heading mt-5"><h2>How it works</h2><p>A clear hiring journey from profile to offer.</p></div>
     <div class="grid three">
       <div class="how-card"><span>1</span><h3 class="h5 mt-3">Create your profile</h3><p class="lead-muted">Showcase skills, experience, resume and preferred work style.</p></div>
       <div class="how-card"><span>2</span><h3 class="h5 mt-3">Discover matching jobs</h3><p class="lead-muted">Use filters and recommendations to focus on relevant roles.</p></div>

@@ -8,8 +8,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!button) return;
       button.disabled = true;
       button.setAttribute('aria-busy', 'true');
-      const label = button.querySelector('span');
-      if (label) label.textContent = 'Please wait...';
+      button.innerHTML = '<span class="d-inline-flex align-items-center justify-content-center gap-2"><span class="spinner-border spinner-border-sm" aria-hidden="true"></span><span>Please wait...</span></span>';
     });
   });
 });

@@ -11,7 +11,11 @@
   align-items: center;
   gap: 36px;
   color: #fff;
-  background: radial-gradient(circle at 18% 18%, rgba(22,119,255,.24), transparent 30%), linear-gradient(145deg, var(--secondary), var(--primary-dark));
+  background:
+    radial-gradient(circle at 18% 18%, rgba(79,70,229,.26), transparent 36%),
+    radial-gradient(circle at 82% 80%, rgba(6,182,212,.18), transparent 36%),
+    linear-gradient(145deg, rgba(7, 11, 22, .84), rgba(30, 27, 75, .86)),
+    url("../images/ui/auth-backdrop.jpg") center / cover;
 }
 .auth-story h1 { font-size: 44px; font-weight: 800; max-width: 620px; letter-spacing: 0; line-height: 1.1; }
 .auth-story p { color: #CBD5E1; max-width: 560px; line-height: 1.7; }
@@ -41,7 +45,7 @@ form p input, form p select, form p textarea, .form-control, .form-select {
 form p textarea { min-height: 120px; }
 form p input:focus, form p select:focus, form p textarea:focus, .form-control:focus, .form-select:focus {
   border-color: var(--primary);
-  box-shadow: 0 0 0 4px rgba(22,119,255,.12);
+  box-shadow: 0 0 0 4px rgba(79,70,229,.14);
 }
 .field-group { margin-bottom: 16px; }
 .field-group label { display: block; }
@@ -61,7 +65,7 @@ form p input:focus, form p select:focus, form p textarea:focus, .form-control:fo
   background: transparent;
   color: var(--muted-text);
 }
-.password-field button:hover { color: var(--primary); background: #EFF6FF; }
+.password-field button:hover { color: var(--primary); background: #EEF2FF; }
 .terms-field {
   display: grid;
   grid-template-columns: 20px minmax(0, 1fr);
