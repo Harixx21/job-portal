@@ -934,6 +934,280 @@ class HireConnectTests(TestCase):
             PrivateResumeStorage().save('resumes/test.pdf', ContentFile(b'test'))
         is_mount.assert_called()
 
+    def test_r2_private_storage_settings_validation_and_render_bypass(self):
+        with TemporaryDirectory() as tmpdir:
+            base_dir = Path(tmpdir)
+            media_root = base_dir / 'media'
+            config = jobconnect_settings.resolve_private_resume_storage_config(
+                'production',
+                backend='r2',
+                private_media_root='',
+                base_dir=base_dir,
+                media_root=media_root,
+                is_render=True,
+                r2_access_key_id='test-access-key',
+                r2_secret_access_key='test-secret-key',
+                r2_bucket_name='jobconnect-private',
+                r2_endpoint_url='https://example-account.r2.cloudflarestorage.com/',
+                r2_region_name='auto',
+                r2_private_prefix='resumes-root',
+            )
+            self.assertTrue(config['use_r2'])
+            self.assertEqual(config['r2_options']['bucket_name'], 'jobconnect-private')
+            self.assertEqual(config['r2_options']['endpoint_url'], 'https://example-account.r2.cloudflarestorage.com')
+            self.assertEqual(config['r2_options']['location'], 'resumes-root')
+
+            with self.assertRaises(ImproperlyConfigured):
+                jobconnect_settings.resolve_private_resume_storage_config(
+                    'production',
+                    backend='r2',
+                    base_dir=base_dir,
+                    media_root=media_root,
+                    is_render=True,
+                    r2_access_key_id='test-access-key',
+                    r2_secret_access_key='',
+                    r2_bucket_name='jobconnect-private',
+                    r2_endpoint_url='https://example-account.r2.cloudflarestorage.com',
+                )
+
+            with self.assertRaises(ImproperlyConfigured):
+                jobconnect_settings.resolve_private_resume_storage_config(
+                    'production',
+                    backend='r2',
+                    base_dir=base_dir,
+                    media_root=media_root,
+                    is_render=True,
+                    r2_access_key_id='test-access-key',
+                    r2_secret_access_key='test-secret-key',
+                    r2_bucket_name='jobconnect-private',
+                    r2_endpoint_url='http://insecure.r2.cloudflarestorage.com',
+                )
+
+            with self.assertRaises(ImproperlyConfigured):
+                jobconnect_settings.resolve_private_resume_storage_config(
+                    'production',
+                    backend='r2',
+                    base_dir=base_dir,
+                    media_root=media_root,
+                    is_render=True,
+                    r2_access_key_id='test-access-key',
+                    r2_secret_access_key='test-secret-key',
+                    r2_bucket_name='jobconnect-private',
+                    r2_endpoint_url='https://user:pass@example-account.r2.cloudflarestorage.com',
+                )
+
+            with self.assertRaises(ImproperlyConfigured):
+                jobconnect_settings.resolve_private_resume_storage_config(
+                    'production',
+                    backend='r2',
+                    base_dir=base_dir,
+                    media_root=media_root,
+                    is_render=True,
+                    r2_access_key_id='test-access-key',
+                    r2_secret_access_key='test-secret-key',
+                    r2_bucket_name='jobconnect-private',
+                    r2_endpoint_url='https://example-account.r2.cloudflarestorage.com?foo=bar',
+                )
+
+            with self.assertRaises(ImproperlyConfigured):
+                jobconnect_settings.resolve_private_resume_storage_config(
+                    'production',
+                    backend='unknown',
+                    base_dir=base_dir,
+                    media_root=media_root,
+                )
+
+    def test_r2_private_storage_upload_open_url_and_error_handling(self):
+        from botocore.exceptions import ClientError
+        from accounts.storage import PrivateResumeStorage
+
+        r2_opts = {
+            'access_key': 'test-access-key',
+            'secret_key': 'test-secret-key',
+            'bucket_name': 'jobconnect-private',
+            'endpoint_url': 'https://example-account.r2.cloudflarestorage.com',
+            'region_name': 'auto',
+            'location': '',
+        }
+        with TemporaryDirectory() as tmpdir:
+            media_root = Path(tmpdir) / 'media'
+            legacy_file = media_root / 'resumes' / 'legacy_cv.pdf'
+            legacy_file.parent.mkdir(parents=True, exist_ok=True)
+            legacy_file.write_bytes(b'%PDF-1.4 legacy')
+
+            with override_settings(
+                DEPLOYMENT_ENV='production',
+                IS_RENDER=True,
+                USE_R2_PRIVATE_STORAGE=True,
+                R2_PRIVATE_STORAGE_OPTIONS=r2_opts,
+                MEDIA_ROOT=media_root,
+            ):
+                storage = PrivateResumeStorage()
+                with self.assertRaises(ValueError):
+                    storage.url('resumes/sample.pdf')
+
+                with patch('accounts.storage.S3Storage') as mock_s3_cls:
+                    mock_s3 = mock_s3_cls.return_value
+                    mock_s3._save.return_value = 'resumes/new_cv.pdf'
+                    saved_name = storage._save('resumes/new_cv.pdf', ContentFile(b'%PDF-1.4 new'))
+                    self.assertEqual(saved_name, 'resumes/new_cv.pdf')
+                    _, kwargs = mock_s3_cls.call_args
+                    self.assertIsNone(kwargs['default_acl'])
+                    self.assertFalse(kwargs['querystring_auth'])
+                    self.assertEqual(kwargs['signature_version'], 's3v4')
+                    self.assertEqual(kwargs['addressing_style'], 'path')
+
+                    mock_s3._open.return_value = ContentFile(b'%PDF-1.4 r2-bytes', name='resumes/new_cv.pdf')
+                    with storage.open('resumes/new_cv.pdf', 'rb') as f:
+                        self.assertEqual(f.read(), b'%PDF-1.4 r2-bytes')
+
+                    not_found = ClientError({'Error': {'Code': 'NoSuchKey'}, 'ResponseMetadata': {'HTTPStatusCode': 404}}, 'GetObject')
+                    mock_s3._open.side_effect = not_found
+                    with storage.open('resumes/legacy_cv.pdf', 'rb') as f:
+                        self.assertEqual(f.read(), b'%PDF-1.4 legacy')
+                    with self.assertRaises(FileNotFoundError):
+                        storage.open('resumes/missing.pdf', 'rb')
+
+                    access_denied = ClientError({'Error': {'Code': 'AccessDenied'}, 'ResponseMetadata': {'HTTPStatusCode': 403}}, 'GetObject')
+                    mock_s3._open.side_effect = access_denied
+                    with self.assertRaises(ClientError):
+                        storage.open('resumes/legacy_cv.pdf', 'rb')
+
+                    from botocore.exceptions import EndpointConnectionError
+                    network_err = EndpointConnectionError(endpoint_url='https://example-account.r2.cloudflarestorage.com')
+                    mock_s3._open.side_effect = network_err
+                    with self.assertRaises(EndpointConnectionError):
+                        storage.open('resumes/legacy_cv.pdf', 'rb')
+
+                    mock_s3.exists.side_effect = None
+                    mock_s3.exists.return_value = True
+                    self.assertTrue(storage.exists('resumes/new_cv.pdf'))
+                    mock_s3.exists.return_value = False
+                    self.assertTrue(storage.exists('resumes/legacy_cv.pdf'))
+                    self.assertFalse(storage.exists('resumes/missing.pdf'))
+                    mock_s3.exists.side_effect = access_denied
+                    with self.assertRaises(ClientError):
+                        storage.exists('resumes/legacy_cv.pdf')
+                    mock_s3.exists.side_effect = network_err
+                    with self.assertRaises(EndpointConnectionError):
+                        storage.exists('resumes/legacy_cv.pdf')
+
+                    mock_s3.size.side_effect = None
+                    mock_s3.size.return_value = 1234
+                    self.assertEqual(storage.size('resumes/new_cv.pdf'), 1234)
+                    mock_s3.size.side_effect = not_found
+                    self.assertEqual(storage.size('resumes/legacy_cv.pdf'), len(b'%PDF-1.4 legacy'))
+                    mock_s3.size.side_effect = FileNotFoundError('missing')
+                    self.assertEqual(storage.size('resumes/legacy_cv.pdf'), len(b'%PDF-1.4 legacy'))
+                    with self.assertRaises(FileNotFoundError):
+                        storage.size('resumes/missing.pdf')
+                    mock_s3.size.side_effect = access_denied
+                    with self.assertRaises(ClientError):
+                        storage.size('resumes/legacy_cv.pdf')
+                    mock_s3.size.side_effect = network_err
+                    with self.assertRaises(EndpointConnectionError):
+                        storage.size('resumes/legacy_cv.pdf')
+
+                    storage.delete('resumes/new_cv.pdf')
+                    mock_s3.delete.assert_called_once_with('resumes/new_cv.pdf')
+                    mock_s3.delete.side_effect = access_denied
+                    with self.assertRaises(ClientError):
+                        storage.delete('resumes/new_cv.pdf')
+                    mock_s3.delete.side_effect = network_err
+                    with self.assertRaises(EndpointConnectionError):
+                        storage.delete('resumes/new_cv.pdf')
+
+    def test_r2_authorized_resume_download_permissions_404_and_rate_limit(self):
+        from botocore.exceptions import ClientError
+
+        r2_opts = {
+            'access_key': 'test-access-key',
+            'secret_key': 'test-secret-key',
+            'bucket_name': 'jobconnect-private',
+            'endpoint_url': 'https://example-account.r2.cloudflarestorage.com',
+            'region_name': 'auto',
+            'location': '',
+        }
+        self.employee_profile.resume.name = 'resumes/r2_candidate.pdf'
+        self.employee_profile.save(update_fields=['resume'])
+
+        with override_settings(
+            DEPLOYMENT_ENV='production',
+            IS_RENDER=True,
+            USE_R2_PRIVATE_STORAGE=True,
+            R2_PRIVATE_STORAGE_OPTIONS=r2_opts,
+            SECURE_SSL_REDIRECT=False,
+        ):
+            with patch('accounts.storage.S3Storage') as mock_s3_cls:
+                mock_s3 = mock_s3_cls.return_value
+                mock_s3._open.return_value = ContentFile(b'%PDF-1.4 r2-candidate', name='resumes/r2_candidate.pdf')
+
+                self.client.force_login(self.employee)
+                resp = self.client.get(reverse('accounts:download_profile_resume', args=[self.employee_profile.pk]))
+                self.assertEqual(resp.status_code, 200)
+                self.assertEqual(b''.join(resp.streaming_content), b'%PDF-1.4 r2-candidate')
+
+                mock_s3._open.side_effect = ClientError(
+                    {'Error': {'Code': 'NoSuchKey'}, 'ResponseMetadata': {'HTTPStatusCode': 404}},
+                    'GetObject',
+                )
+                missing_resp = self.client.get(reverse('accounts:download_profile_resume', args=[self.employee_profile.pk]))
+                self.assertEqual(missing_resp.status_code, 404)
+
+                other_emp = CustomUser.objects.create_user(
+                    username='other_r2_emp',
+                    email='other_r2_emp@example.com',
+                    password=self.password,
+                    role=CustomUser.Roles.EMPLOYEE,
+                    is_email_verified=True,
+                )
+                self.client.force_login(other_emp)
+                denied_resp = self.client.get(reverse('accounts:download_profile_resume', args=[self.employee_profile.pk]))
+                self.assertEqual(denied_resp.status_code, 404)
+
+                self.client.force_login(self.employee)
+                with patch('accounts.rate_limits.cache.incr', return_value=61), patch('accounts.rate_limits.cache.add', return_value=False):
+                    throttled_resp = self.client.get(reverse('accounts:download_profile_resume', args=[self.employee_profile.pk]))
+                    self.assertEqual(throttled_resp.status_code, 429)
+
+                mock_s3._open.side_effect = None
+                mock_s3._open.return_value = ContentFile(b'%PDF-1.4 r2-candidate', name='resumes/r2_candidate.pdf')
+                JobApplication.objects.create(candidate=self.employee, job=self.job, resume='applications/resumes/app.pdf')
+
+                self.client.force_login(self.hr)
+                hr_resp = self.client.get(reverse('accounts:download_profile_resume', args=[self.employee_profile.pk]))
+                self.assertEqual(hr_resp.status_code, 200)
+
+                unrelated_hr = CustomUser.objects.create_user(
+                    username='unrelated_r2_hr',
+                    email='unrelated_r2_hr@example.com',
+                    password=self.password,
+                    role=CustomUser.Roles.HR,
+                    is_email_verified=True,
+                    is_recruiter_verified=True,
+                )
+                unrelated_profile = RecruiterProfile.objects.create(
+                    user=unrelated_hr,
+                    full_name='Unrelated R2 HR',
+                    is_verified=True,
+                    is_approved=True,
+                )
+                Company.objects.create(
+                    recruiter=unrelated_profile,
+                    name='Unrelated Co',
+                    description='Unrelated',
+                    city='Remote',
+                    country='US',
+                    is_approved=True,
+                )
+                self.client.force_login(unrelated_hr)
+                unrelated_hr_resp = self.client.get(reverse('accounts:download_profile_resume', args=[self.employee_profile.pk]))
+                self.assertEqual(unrelated_hr_resp.status_code, 404)
+
+                self.client.force_login(self.admin_user)
+                admin_resp = self.client.get(reverse('accounts:download_profile_resume', args=[self.employee_profile.pk]))
+                self.assertEqual(admin_resp.status_code, 200)
+
     def test_render_proxy_https_detection_avoids_redirect_loops_and_keeps_local_http(self):
         production_header = jobconnect_settings.resolve_secure_proxy_ssl_header('production')
         self.assertEqual(production_header, ('HTTP_X_FORWARDED_PROTO', 'https'))

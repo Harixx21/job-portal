@@ -120,19 +120,33 @@ limits. Live Redis connectivity has not been verified.
 
 New resumes use `PrivateResumeStorage`, which has no public URL and is served
 only through authorized Django download views. The existing ownership checks
-remain in force. `PRIVATE_MEDIA_ROOT` must be explicitly configured in
-production, absolute, and separate from `MEDIA_ROOT`.
+remain in force.
 
-For Render, attach a persistent disk to the existing web service with mount path
-`/var/data` (persistent disks require an eligible paid web-service plan), then
-set `PRIVATE_MEDIA_ROOT` to a private subdirectory such as
-`/var/data/jobconnect/private-media`. The application rejects a Render
-production path outside `/var/data` and refuses resume reads/writes when that
-mount is not detected. Render's filesystem outside the disk mount is ephemeral.
-This setup uses the existing filesystem storage and does not silently switch to
-object storage. A persistent disk is appropriate for a single service instance;
-select and configure private object storage before horizontal scaling or sharing
-resumes across services.
+### Option A — Cloudflare R2 Private Object Storage (Recommended for Render Free Plan)
+
+To run on Render without a paid `/var/data` persistent disk, configure a **private**
+Cloudflare R2 bucket (public access disabled, no `r2.dev` public URL) using:
+
+- `PRIVATE_RESUME_STORAGE_BACKEND=r2`
+- `R2_ACCESS_KEY_ID`
+- `R2_SECRET_ACCESS_KEY`
+- `R2_BUCKET_NAME`
+- `R2_ENDPOINT_URL` (`https://<account-id>.r2.cloudflarestorage.com`)
+- `R2_REGION_NAME=auto`
+- `R2_PRIVATE_PREFIX` (optional object key prefix)
+
+When R2 is configured and validated at startup, `/var/data` and `PRIVATE_MEDIA_ROOT`
+are not required on Render. Startup fails closed if any required R2 credential or
+HTTPS endpoint is missing.
+
+### Option B — Persistent Filesystem Storage (`/var/data`)
+
+If R2 is not configured, `PRIVATE_MEDIA_ROOT` must be explicitly configured in
+production, absolute, and separate from `MEDIA_ROOT`. For Render without R2,
+attach a persistent disk with mount path `/var/data` (requires a paid plan) and
+set `PRIVATE_MEDIA_ROOT` under `/var/data`. The application rejects a Render
+production filesystem path outside `/var/data` and refuses resume reads/writes
+when that mount is not detected.
 
 Legacy paths under `MEDIA_ROOT` are retained for existing files, and Django
 denies public resume URL prefixes. If a reverse proxy serves media directly,

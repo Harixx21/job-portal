@@ -5,7 +5,8 @@
 The project has a strong foundation for a Django web app but still needs production hardening before release.
 
 - Public job listings and detail pages require an approved company, an approved active job, and a deadline that has not passed. Unapproved company detail pages are not public.
-- Candidate profile and application resumes use a private filesystem storage root outside `MEDIA_ROOT`. Authenticated downloads check candidate ownership, the recruiter’s application/job relationship, or platform-admin access.
+- Candidate profile and application resumes use `PrivateResumeStorage` (local filesystem outside `MEDIA_ROOT` in development, or a private Cloudflare R2 bucket / `/var/data` persistent storage in production). Authenticated downloads stream via Django `FileResponse` after checking candidate ownership, approved-HR application/job relationship, or platform-admin access.
+- Public R2 bucket access and `url()` generation are disabled (`default_acl=None`, `querystring_auth=False`, and `PrivateResumeStorage.url()` raises `ValueError`). Missing R2 objects fall back only to legacy `MEDIA_ROOT` files if present locally; genuine R2 credential or network errors propagate without being masked as 404.
 - Legacy `/media/resumes/` and `/media/applications/resumes/` URLs are denied by Django. Production web servers must deny those URL prefixes too; private files are never served as static media.
 - Upload validators enforce extension and size limits and check PDF/DOC/DOCX signatures or package structure; image uploads are decoded and verified with Pillow. These checks do not replace malware scanning.
 - POST requests to login, registration, OTP, password recovery, email verification, and resume downloads are rate-limited. Production requires shared Redis cache; if the cache is unavailable, protected POST requests fail closed with HTTP 503.

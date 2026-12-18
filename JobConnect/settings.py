@@ -240,6 +240,83 @@ def resolve_cache_config(deployment_env, redis_url):
     }
 
 
+def resolve_private_resume_storage_config(
+    deployment_env,
+    backend=None,
+    private_media_root='',
+    base_dir=None,
+    media_root=None,
+    is_render=False,
+    r2_access_key_id='',
+    r2_secret_access_key='',
+    r2_bucket_name='',
+    r2_endpoint_url='',
+    r2_region_name='auto',
+    r2_private_prefix='',
+):
+    backend_name = (backend or '').strip().lower()
+    r2_values = {
+        'R2_ACCESS_KEY_ID': (r2_access_key_id or '').strip(),
+        'R2_SECRET_ACCESS_KEY': (r2_secret_access_key or '').strip(),
+        'R2_BUCKET_NAME': (r2_bucket_name or '').strip(),
+        'R2_ENDPOINT_URL': (r2_endpoint_url or '').strip(),
+    }
+    has_any_r2 = any(r2_values.values())
+    if not backend_name:
+        backend_name = 'r2' if has_any_r2 else 'filesystem'
+
+    if backend_name not in {'filesystem', 'r2'}:
+        raise ImproperlyConfigured('PRIVATE_RESUME_STORAGE_BACKEND must be either "filesystem" or "r2".')
+
+    if backend_name == 'r2':
+        missing = [key for key, value in r2_values.items() if not value]
+        if missing:
+            raise ImproperlyConfigured(
+                'Cloudflare R2 private storage requires: ' + ', '.join(missing) + '.'
+            )
+        try:
+            parsed_endpoint = urlsplit(r2_values['R2_ENDPOINT_URL'])
+        except ValueError as error:
+            raise ImproperlyConfigured('R2_ENDPOINT_URL must be a valid https:// URL.') from error
+        if parsed_endpoint.scheme != 'https' or not parsed_endpoint.hostname:
+            raise ImproperlyConfigured('R2_ENDPOINT_URL must be an https:// endpoint URL.')
+        if parsed_endpoint.username or parsed_endpoint.password:
+            raise ImproperlyConfigured('R2_ENDPOINT_URL must not contain credentials.')
+        if parsed_endpoint.query or parsed_endpoint.fragment:
+            raise ImproperlyConfigured('R2_ENDPOINT_URL must not contain query parameters or fragments.')
+
+        fallback_root = (
+            Path(private_media_root).expanduser().resolve()
+            if str(private_media_root or '').strip()
+            else ((base_dir or BASE_DIR) / 'private_media').resolve()
+        )
+        return {
+            'use_r2': True,
+            'private_media_root': fallback_root,
+            'r2_options': {
+                'access_key': r2_values['R2_ACCESS_KEY_ID'],
+                'secret_key': r2_values['R2_SECRET_ACCESS_KEY'],
+                'bucket_name': r2_values['R2_BUCKET_NAME'],
+                'endpoint_url': r2_values['R2_ENDPOINT_URL'].rstrip('/'),
+                'region_name': (r2_region_name or 'auto').strip() or 'auto',
+                'location': (r2_private_prefix or '').strip().strip('/'),
+            },
+        }
+
+    resolved_root = resolve_private_media_root(
+        private_media_root,
+        deployment_env,
+        base_dir or BASE_DIR,
+        media_root,
+        is_render=is_render,
+    )
+    return {
+        'use_r2': False,
+        'private_media_root': resolved_root,
+        'r2_options': {},
+    }
+
+
 def resolve_private_media_root(path, deployment_env, base_dir, media_root, is_render=False):
     path = (str(path).strip() if path is not None else '')
     if not path:
@@ -450,13 +527,23 @@ STORAGES = {
 }
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
-PRIVATE_MEDIA_ROOT = resolve_private_media_root(
-    config('PRIVATE_MEDIA_ROOT', default=''),
+_private_storage = resolve_private_resume_storage_config(
     DEPLOYMENT_ENV,
-    BASE_DIR,
-    MEDIA_ROOT,
+    backend=config('PRIVATE_RESUME_STORAGE_BACKEND', default=''),
+    private_media_root=config('PRIVATE_MEDIA_ROOT', default=''),
+    base_dir=BASE_DIR,
+    media_root=MEDIA_ROOT,
     is_render=IS_RENDER,
+    r2_access_key_id=config('R2_ACCESS_KEY_ID', default=''),
+    r2_secret_access_key=config('R2_SECRET_ACCESS_KEY', default=''),
+    r2_bucket_name=config('R2_BUCKET_NAME', default=''),
+    r2_endpoint_url=config('R2_ENDPOINT_URL', default=''),
+    r2_region_name=config('R2_REGION_NAME', default='auto'),
+    r2_private_prefix=config('R2_PRIVATE_PREFIX', default=''),
 )
+USE_R2_PRIVATE_STORAGE = _private_storage['use_r2']
+PRIVATE_MEDIA_ROOT = _private_storage['private_media_root']
+R2_PRIVATE_STORAGE_OPTIONS = _private_storage['r2_options']
 
 REDIS_URL = config('REDIS_URL', default='').strip()
 CACHES = {
