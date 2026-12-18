@@ -934,6 +934,44 @@ class HireConnectTests(TestCase):
             PrivateResumeStorage().save('resumes/test.pdf', ContentFile(b'test'))
         is_mount.assert_called()
 
+    def test_render_ephemeral_private_media_opt_in_allows_tmp_storage(self):
+        import tempfile
+        from accounts.storage import PrivateResumeStorage
+
+        with TemporaryDirectory() as tmpdir:
+            base_dir = Path(tmpdir)
+            media_root = base_dir / 'media'
+            config = jobconnect_settings.resolve_private_resume_storage_config(
+                'production',
+                backend='filesystem',
+                private_media_root='',
+                base_dir=base_dir,
+                media_root=media_root,
+                is_render=True,
+                allow_ephemeral_private_media=True,
+            )
+            self.assertFalse(config['use_r2'])
+            self.assertEqual(
+                config['private_media_root'],
+                (Path(tempfile.gettempdir()).resolve() / 'jobconnect_private_media'),
+            )
+
+            ephemeral_root = base_dir / 'ephemeral_private'
+            with override_settings(
+                DEPLOYMENT_ENV='production',
+                IS_RENDER=True,
+                USE_R2_PRIVATE_STORAGE=False,
+                ALLOW_EPHEMERAL_PRIVATE_MEDIA=True,
+                PRIVATE_MEDIA_ROOT=ephemeral_root,
+                MEDIA_ROOT=media_root,
+            ):
+                with patch('accounts.storage.Path.is_mount', return_value=False):
+                    saved_name = PrivateResumeStorage().save(
+                        'resumes/ephemeral_test.pdf',
+                        ContentFile(b'%PDF-1.4\n'),
+                    )
+                    self.assertTrue((ephemeral_root / saved_name).exists())
+
     def test_r2_private_storage_settings_validation_and_render_bypass(self):
         with TemporaryDirectory() as tmpdir:
             base_dir = Path(tmpdir)

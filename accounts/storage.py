@@ -41,6 +41,7 @@ class PrivateResumeStorage(Storage):
     def _ensure_render_disk_mounted(self):
         if (
             not self._use_r2()
+            and not getattr(settings, 'ALLOW_EPHEMERAL_PRIVATE_MEDIA', False)
             and settings.DEPLOYMENT_ENV == 'production'
             and settings.IS_RENDER
             and not Path('/var/data').is_mount()

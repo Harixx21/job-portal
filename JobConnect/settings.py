@@ -12,6 +12,7 @@ https://docs.djangoproject.com/en/4.2/ref/settings/
 
 from datetime import timedelta
 from pathlib import Path
+import tempfile
 from urllib.parse import urlsplit
 
 from decouple import config
@@ -247,6 +248,7 @@ def resolve_private_resume_storage_config(
     base_dir=None,
     media_root=None,
     is_render=False,
+    allow_ephemeral_private_media=False,
     r2_access_key_id='',
     r2_secret_access_key='',
     r2_bucket_name='',
@@ -309,6 +311,7 @@ def resolve_private_resume_storage_config(
         base_dir or BASE_DIR,
         media_root,
         is_render=is_render,
+        allow_ephemeral_private_media=allow_ephemeral_private_media,
     )
     return {
         'use_r2': False,
@@ -317,14 +320,24 @@ def resolve_private_resume_storage_config(
     }
 
 
-def resolve_private_media_root(path, deployment_env, base_dir, media_root, is_render=False):
+def resolve_private_media_root(
+    path,
+    deployment_env,
+    base_dir,
+    media_root,
+    is_render=False,
+    allow_ephemeral_private_media=False,
+):
     path = (str(path).strip() if path is not None else '')
     if not path:
-        if deployment_env == 'production':
+        if deployment_env == 'production' and not allow_ephemeral_private_media:
             raise ImproperlyConfigured(
                 'Production requires PRIVATE_MEDIA_ROOT on persistent private storage.'
             )
-        path = str(base_dir / 'private_media')
+        if deployment_env == 'production' and is_render and allow_ephemeral_private_media:
+            path = str(Path(tempfile.gettempdir()) / 'jobconnect_private_media')
+        else:
+            path = str(base_dir / 'private_media')
 
     private_root = Path(path).expanduser()
     if deployment_env == 'production' and not private_root.is_absolute():
@@ -338,7 +351,7 @@ def resolve_private_media_root(path, deployment_env, base_dir, media_root, is_re
     ):
         raise ImproperlyConfigured('PRIVATE_MEDIA_ROOT must be separate from MEDIA_ROOT.')
 
-    if deployment_env == 'production' and is_render:
+    if deployment_env == 'production' and is_render and not allow_ephemeral_private_media:
         render_disk_root = Path('/var/data').resolve()
         if private_root != render_disk_root and render_disk_root not in private_root.parents:
             raise ImproperlyConfigured(
@@ -527,6 +540,7 @@ STORAGES = {
 }
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
+ALLOW_EPHEMERAL_PRIVATE_MEDIA = bool_config('ALLOW_EPHEMERAL_PRIVATE_MEDIA', default=False)
 _private_storage = resolve_private_resume_storage_config(
     DEPLOYMENT_ENV,
     backend=config('PRIVATE_RESUME_STORAGE_BACKEND', default=''),
@@ -534,6 +548,7 @@ _private_storage = resolve_private_resume_storage_config(
     base_dir=BASE_DIR,
     media_root=MEDIA_ROOT,
     is_render=IS_RENDER,
+    allow_ephemeral_private_media=ALLOW_EPHEMERAL_PRIVATE_MEDIA,
     r2_access_key_id=config('R2_ACCESS_KEY_ID', default=''),
     r2_secret_access_key=config('R2_SECRET_ACCESS_KEY', default=''),
     r2_bucket_name=config('R2_BUCKET_NAME', default=''),
