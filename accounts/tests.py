@@ -505,6 +505,47 @@ class HireConnectTests(TestCase):
         self.assertNotIn(private_email, logs)
         self.assertNotIn(private_password, logs)
 
+    @override_settings(DEBUG=False, SECURE_SSL_REDIRECT=False, IS_RENDER=True)
+    def test_registration_rolls_back_user_and_profile_when_otp_persistence_fails(self):
+        from django.db import ProgrammingError
+
+        private_email = 'otp-schema-fail@example.test'
+        private_password = 'OtpSchemaFailPassword!99'
+        self.client.raise_request_exception = False
+        with patch(
+            'accounts.services.EmailOTP.objects.create',
+            side_effect=ProgrammingError(f'column code_hash missing {private_email} {private_password}'),
+        ):
+            with self.assertLogs('accounts.views', level='ERROR') as captured:
+                emp_response = self.client.post(reverse('accounts:register_employee'), {
+                    'full_name': 'OTP Fail Employee',
+                    'username': 'otpfailemployee',
+                    'email': private_email,
+                    'phone_number': '9999999921',
+                    'password1': private_password,
+                    'password2': private_password,
+                    'terms_accepted': 'on',
+                })
+                hr_response = self.client.post(reverse('accounts:register_recruiter'), {
+                    'full_name': 'OTP Fail HR',
+                    'username': 'otpfailhr',
+                    'email': f'hr-{private_email}',
+                    'phone_number': '9999999922',
+                    'company_name': 'OTP Fail Co',
+                    'password1': private_password,
+                    'password2': private_password,
+                    'terms_accepted': 'on',
+                })
+
+        self.assertEqual(emp_response.status_code, 500)
+        self.assertEqual(hr_response.status_code, 500)
+        self.assertFalse(CustomUser.objects.filter(username='otpfailemployee').exists())
+        self.assertFalse(CustomUser.objects.filter(username='otpfailhr').exists())
+        logs = '\n'.join(captured.output)
+        self.assertIn('ProgrammingError', logs)
+        self.assertNotIn(private_email, logs)
+        self.assertNotIn(private_password, logs)
+
     def test_admin_dashboard_handles_null_monthly_user_created_at(self):
         self.client.login(username='adminuser', password=self.password)
         mock_qs = MagicMock()

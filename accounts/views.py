@@ -11,7 +11,7 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import LoginView, LogoutView, PasswordChangeView, PasswordResetConfirmView, PasswordResetView
 from django.core.cache import cache
 from django.core.mail import send_mail
-from django.db import IntegrityError
+from django.db import IntegrityError, transaction
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse_lazy
@@ -245,31 +245,29 @@ def _register_account(request, form_class, title, success_message):
             raise
         if is_valid:
             try:
-                user = form.save()
+                with transaction.atomic():
+                    user = form.save()
+                    try:
+                        send_registration_otp(user)
+                    except (smtplib.SMTPException, OSError, socket.timeout, ValueError) as error:
+                        logger.error(
+                            'Registration OTP delivery failed for user id %s; exception_type=%s',
+                            user.pk,
+                            type(error).__name__,
+                        )
+                        messages.error(
+                            request,
+                            'Your account was created but the verification email could not be sent. '
+                            'Use resend OTP after checking your email settings.',
+                        )
+                    else:
+                        messages.success(request, success_message)
             except IntegrityError:
                 form.add_error(None, 'An account with this username or email already exists.')
             except Exception as error:
                 _log_safe_exception('Registration account creation failed', error)
                 raise
             else:
-                try:
-                    send_registration_otp(user)
-                except (smtplib.SMTPException, OSError, socket.timeout, ValueError) as error:
-                    logger.error(
-                        'Registration OTP delivery failed for user id %s; exception_type=%s',
-                        user.pk,
-                        type(error).__name__,
-                    )
-                    messages.error(
-                        request,
-                        'Your account was created but the verification email could not be sent. '
-                        'Use resend OTP after checking your email settings.',
-                    )
-                except Exception as error:
-                    _log_safe_exception('Registration OTP processing failed', error)
-                    raise
-                else:
-                    messages.success(request, success_message)
                 _safe_set_otp_cooldown(user.pk)
                 return redirect_to_otp(user)
     return render(request, 'accounts/register_form.html', {'form': form, 'title': title})
