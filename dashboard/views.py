@@ -18,7 +18,7 @@ from notifications.models import ContactMessage
 
 def home(request):
     if not request.user.is_authenticated:
-        return redirect('accounts:login')
+        return public_home(request)
     return redirect(role_redirect_url(request.user))
 
 
