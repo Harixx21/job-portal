@@ -15,6 +15,7 @@
     radial-gradient(circle at 18% 18%, rgba(79,70,229,.26), transparent 36%),
     radial-gradient(circle at 82% 80%, rgba(6,182,212,.18), transparent 36%),
     linear-gradient(145deg, rgba(7, 11, 22, .84), rgba(30, 27, 75, .86)),
+    url("https://gulfcareers.com/wpblog/wp-content/uploads/2023/09/DATA-2023-09-06T115500.628.png") center / cover,
     url("../images/ui/auth-backdrop.jpg") center / cover;
 }
 .auth-story h1 { font-size: 44px; font-weight: 800; max-width: 620px; letter-spacing: 0; line-height: 1.1; }
