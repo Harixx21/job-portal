@@ -215,6 +215,8 @@ def resolve_database_config(
     }
     if engine == MYSQL_DATABASE_ENGINE:
         database['OPTIONS'] = {'charset': 'utf8mb4'}
+    elif engine == POSTGRES_DATABASE_ENGINE and deployment_env == 'production':
+        database['OPTIONS'] = {'sslmode': 'require'}
     return {'default': database}
 
 
