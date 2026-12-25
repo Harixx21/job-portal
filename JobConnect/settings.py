@@ -394,6 +394,13 @@ CSRF_TRUSTED_ORIGINS = [
     ).split(',')
     if origin.strip()
 ]
+_render_external_hostname = config('RENDER_EXTERNAL_HOSTNAME', default='').strip()
+if IS_RENDER and _render_external_hostname:
+    if _render_external_hostname not in ALLOWED_HOSTS:
+        ALLOWED_HOSTS.append(_render_external_hostname)
+    _render_origin = f'https://{_render_external_hostname}'
+    if _render_origin not in CSRF_TRUSTED_ORIGINS:
+        CSRF_TRUSTED_ORIGINS.append(_render_origin)
 SESSION_COOKIE_SECURE = config('SESSION_COOKIE_SECURE', default=DEPLOYMENT_ENV == 'production', cast=bool)
 CSRF_COOKIE_SECURE = config('CSRF_COOKIE_SECURE', default=DEPLOYMENT_ENV == 'production', cast=bool)
 SECURE_SSL_REDIRECT = config('SECURE_SSL_REDIRECT', default=DEPLOYMENT_ENV == 'production', cast=bool)
